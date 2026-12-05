@@ -1,7 +1,138 @@
+/*
+ * AegisLLM dashboard
+ *
+ * Personality: an operator console for a security control. Calm, precise,
+ * technical. It should read like a well-kept log, not a marketing page.
+ *
+ * Type      IBM Plex Sans for text, IBM Plex Mono for identifiers (keys, request
+ *           ids, models, payloads). Scale: 12 / 14 / 16 / 18 / 20 / 24 / 30 px.
+ *           Body is 16px; 14px is for labels and secondary metadata only.
+ * Spacing   4 / 8 / 12 / 16 / 24 / 32 / 48 / 64 / 96 / 128 px, nothing else.
+ * Color     Neutrals tinted toward the accent. One accent, a deep petrol teal,
+ *           for primary actions, focus and the current location. Color in data
+ *           is reserved for what the gateway did to a request: masked (amber),
+ *           blocked (red), rate limited (slate blue). Allowed is the normal case
+ *           and stays neutral.
+ * Shape     Radii 4 / 6 / 8 px. Pills only for status tags. Three shadow steps;
+ *           surfaces are separated by spacing and a 1px rule before shadow.
+ */
+
+@import '@fontsource/ibm-plex-sans/400.css';
+@import '@fontsource/ibm-plex-sans/500.css';
+@import '@fontsource/ibm-plex-sans/600.css';
+@import '@fontsource/ibm-plex-mono/400.css';
+@import '@fontsource/ibm-plex-mono/500.css';
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
-body {
-  @apply bg-gray-50 text-gray-900;
+@layer base {
+  html {
+    @apply bg-ink-50 text-ink-900 antialiased;
+    font-family: theme('fontFamily.sans');
+    text-rendering: optimizeLegibility;
+  }
+
+  body {
+    @apply text-base;
+  }
+
+  h1,
+  h2,
+  h3 {
+    @apply font-semibold text-ink-950;
+    letter-spacing: -0.01em;
+  }
+
+  :focus-visible {
+    outline: 2px solid theme('colors.accent.500');
+    outline-offset: 2px;
+  }
+
+  ::selection {
+    @apply bg-accent-100 text-ink-950;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}
+
+@layer components {
+  /* Buttons */
+  .btn {
+    @apply inline-flex min-h-touch items-center justify-center gap-2 rounded px-4 text-sm font-medium
+      transition-colors disabled:cursor-not-allowed disabled:opacity-60 md:h-control md:min-h-0;
+  }
+  .btn-primary {
+    @apply btn bg-accent-600 text-white hover:bg-accent-700 active:bg-accent-800;
+  }
+  .btn-secondary {
+    @apply btn border border-ink-300 bg-white text-ink-800 hover:border-ink-400 hover:bg-ink-50;
+  }
+  .btn-ghost {
+    @apply btn text-ink-700 hover:bg-ink-100 hover:text-ink-900;
+  }
+  .btn-danger-ghost {
+    @apply btn text-danger-700 hover:bg-danger-50;
+  }
+  .icon-btn {
+    @apply inline-flex min-h-touch min-w-touch items-center justify-center rounded text-ink-600
+      transition-colors hover:bg-ink-100 hover:text-ink-900;
+  }
+
+  /* Form controls */
+  .field-label {
+    @apply mb-1 block text-sm font-medium text-ink-800;
+  }
+  .field-hint {
+    @apply mt-1 text-sm text-ink-600;
+  }
+  .field-error {
+    @apply mt-1 text-sm text-danger-700;
+  }
+  .control {
+    @apply block min-h-touch w-full rounded border border-ink-300 bg-white px-3 text-base text-ink-900
+      placeholder:text-ink-500 transition-colors hover:border-ink-400 md:h-control md:min-h-0;
+  }
+  .control:focus {
+    @apply border-accent-500 outline-none;
+    box-shadow: 0 0 0 3px theme('colors.accent.100');
+  }
+  .control:disabled {
+    @apply cursor-not-allowed bg-ink-100 text-ink-600;
+  }
+  .control[aria-invalid='true'] {
+    @apply border-danger-600;
+  }
+
+  /* Surfaces */
+  .panel {
+    @apply rounded-lg border border-ink-200 bg-white;
+  }
+
+  /* Tables */
+  .data-table {
+    @apply w-full border-collapse text-left;
+  }
+  .data-table th {
+    @apply border-b border-ink-200 bg-ink-50 px-4 py-3 text-xs font-medium uppercase text-ink-600;
+    letter-spacing: 0.04em;
+  }
+  .data-table td {
+    @apply border-b border-ink-100 px-4 py-3 align-middle;
+  }
+  .data-table tbody tr:last-child td {
+    @apply border-b-0;
+  }
+
+  .mono {
+    @apply font-mono text-sm;
+  }
 }

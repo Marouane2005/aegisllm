@@ -1,5 +1,5 @@
 import { createContext, useContext, useState, ReactNode } from 'react';
-import api from '../api/client';
+import api, { TOKEN_KEY } from '../api/client';
 
 interface AuthContextType {
   token: string | null;
@@ -12,12 +12,12 @@ interface AuthContextType {
 const AuthContext = createContext<AuthContextType | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [token, setToken] = useState<string | null>(localStorage.getItem('aegis_token'));
+  const [token, setToken] = useState<string | null>(localStorage.getItem(TOKEN_KEY));
 
   const login = async (email: string, password: string) => {
     const response = await api.post('/auth/login', { email, password });
     const newToken = response.data.access_token;
-    localStorage.setItem('aegis_token', newToken);
+    localStorage.setItem(TOKEN_KEY, newToken);
     setToken(newToken);
   };
 
@@ -27,7 +27,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   const logout = () => {
-    localStorage.removeItem('aegis_token');
+    localStorage.removeItem(TOKEN_KEY);
     setToken(null);
   };
 

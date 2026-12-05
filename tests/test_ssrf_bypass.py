@@ -1,6 +1,7 @@
-import pytest
-import httpx
 from unittest.mock import patch
+
+import httpx
+import pytest
 
 from app.core.config import get_settings
 from app.core.security import encrypt_secret
@@ -17,15 +18,18 @@ def _allow(*hosts):
     return patch.object(get_settings(), "ALLOWED_UPSTREAM_HOSTS", ",".join(hosts))
 
 
-@pytest.mark.parametrize("host,canonical", [
-    ("2130706433", "127.0.0.1"),
-    ("0x7f000001", "127.0.0.1"),
-    ("0177.0.0.1", "127.0.0.1"),
-    ("127.1", "127.0.0.1"),
-    ("0x7f.0.0.1", "127.0.0.1"),
-    ("8.8.8.8", "8.8.8.8"),
-    ("::1", "::1"),
-])
+@pytest.mark.parametrize(
+    "host,canonical",
+    [
+        ("2130706433", "127.0.0.1"),
+        ("0x7f000001", "127.0.0.1"),
+        ("0177.0.0.1", "127.0.0.1"),
+        ("127.1", "127.0.0.1"),
+        ("0x7f.0.0.1", "127.0.0.1"),
+        ("8.8.8.8", "8.8.8.8"),
+        ("::1", "::1"),
+    ],
+)
 def test_parse_obfuscated_ip_literals(host, canonical):
     assert parse_ip_literal(host) == canonical
 
@@ -35,21 +39,25 @@ def test_dns_names_are_not_ip_literals():
     assert parse_ip_literal("metadata.google.internal") is None
 
 
-@pytest.mark.parametrize("url", [
-    "https://2130706433/v1/x",
-    "https://0x7f000001/v1/x",
-    "https://0177.0.0.1/v1/x",
-    "https://127.1/v1/x",
-    "https://0x7f.0.0.1/v1/x",
-    "http://[::1]/v1/x",
-    "http://[::ffff:127.0.0.1]/v1/x",
-    "http://[fd00::1]/v1/x",
-    "http://169.254.169.254/latest/meta-data",
-    "http://[fd00:ec2::254]/",
-])
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://2130706433/v1/x",
+        "https://0x7f000001/v1/x",
+        "https://0177.0.0.1/v1/x",
+        "https://127.1/v1/x",
+        "https://0x7f.0.0.1/v1/x",
+        "http://[::1]/v1/x",
+        "http://[::ffff:127.0.0.1]/v1/x",
+        "http://[fd00::1]/v1/x",
+        "http://169.254.169.254/latest/meta-data",
+        "http://[fd00:ec2::254]/",
+    ],
+)
 @pytest.mark.asyncio
 async def test_obfuscated_literals_blocked_without_dns(url):
     from urllib.parse import urlparse
+
     host = urlparse(url).hostname
 
     async def _no_dns(h, p):
@@ -71,14 +79,17 @@ async def test_public_literal_is_pinned_without_dns():
     assert target.pinned_url.startswith("https://8.8.8.8/")
 
 
-@pytest.mark.parametrize("ip", [
-    "64:ff9b::127.0.0.1",
-    "64:ff9b::169.254.169.254",
-    "2002:7f00:1::",
-    "2001:0:1234:5678::80ff:fffe",
-    "::ffff:10.1.2.3",
-    "::ffff:169.254.169.254",
-])
+@pytest.mark.parametrize(
+    "ip",
+    [
+        "64:ff9b::127.0.0.1",
+        "64:ff9b::169.254.169.254",
+        "2002:7f00:1::",
+        "2001:0:1234:5678::80ff:fffe",
+        "::ffff:10.1.2.3",
+        "::ffff:169.254.169.254",
+    ],
+)
 def test_transition_encodings_of_internal_addresses_are_blocked(ip):
     assert is_blocked_ip(ip, overrides=[])
 
@@ -96,8 +107,10 @@ async def test_redirect_is_not_followed():
     async def _public(host, port):
         return ["104.18.6.192"]
 
-    with patch("app.services.proxy_service._get_client", lambda: client), \
-         patch("app.services.ssrf_guard._resolve", _public):
+    with (
+        patch("app.services.proxy_service._get_client", lambda: client),
+        patch("app.services.ssrf_guard._resolve", _public),
+    ):
         with pytest.raises(SSRFError, match="redirect"):
             await forward_request({"messages": []}, _cfg())
     assert seen == ["https://104.18.6.192/v1/chat/completions"]

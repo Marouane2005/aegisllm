@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 
 def utcnow_naive() -> datetime:
@@ -8,4 +8,4 @@ def utcnow_naive() -> datetime:
     asyncpg rejects tz-aware values for them, so writes and comparisons use
     naive UTC. API responses attach the zone again (see app/schemas/admin.py).
     """
-    return datetime.now(timezone.utc).replace(tzinfo=None)
+    return datetime.now(UTC).replace(tzinfo=None)

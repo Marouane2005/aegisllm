@@ -9,6 +9,18 @@
 - Long request and response bodies wrap in the audit detail view instead of running off the side.
 - The "Requests by Action" chart uses the same colors as the stat cards, with its own color for rate-limited calls.
 - `datetime.utcnow()` is replaced with a naive-UTC helper built on `datetime.now(timezone.utc)`, which removes its deprecation warnings.
+- The masked audit copy of a JSON body is masked value by value. Masking the serialized string missed values that followed an escape (`\n415-555-2671`), so phone numbers, SSNs, IBANs and `key=value` secrets after a newline or tab were stored unmasked.
+- A `model` longer than 100 characters, or not a string, made the audit insert fail after the call had been forwarded, so the row was lost. It is normalized before the write.
+- `messages` that is not a list of objects is a 400 instead of a 500, and a text part whose `text` is not a string is skipped.
+- Base64 payloads that end in `=` padding are decoded and screened. The pattern dropped the padding and the decode failed, so those encoded attacks passed.
+- Dashboard: a 422 no longer crashes the login page, a wrong password no longer reloads it, the overview no longer loads forever without projects, and opening a rate-limited audit row says no body is stored.
+
+### Changed
+
+- Migration `0003` drops unique constraints that duplicated unique indexes on `users.email`, `api_keys.key_hash` and `audit_logs.request_id`. `alembic check` reports no drift and runs in CI.
+- Models use typed `Mapped[]` columns and `mypy` checks all of `app/`. ruff adds import sorting, bugbear and pyupgrade, and the code is formatted with `ruff format`.
+- The dashboard is redesigned around one set of tokens (IBM Plex, a fixed spacing and type scale, one accent) and works at phone widths. recharts is no longer a dependency.
+- The image builds the frontend on Node 22, and a `.dockerignore` keeps `.env` and local build output out of the build context.
 
 ## 0.2.0 - 2026-11-09
 

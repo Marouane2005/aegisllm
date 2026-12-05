@@ -3,7 +3,7 @@ import json
 import logging
 import time
 import uuid
-from typing import Optional
+
 import httpx
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request
 from fastapi.responses import JSONResponse, StreamingResponse
@@ -11,16 +11,21 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
+from app.core.rate_limit import rate_limited_api_key
 from app.db.models import ApiKey, ProviderConfig
 from app.db.session import AsyncSessionLocal
+from app.services.audit_service import model_label, write_audit_record
 from app.services.proxy_service import (
-    PromptInjectionBlocked, process_request, forward_request, stream_request,
-    parse_sse_chunk, accumulate_stream_text, extract_token_usage,
+    PromptInjectionBlocked,
     _estimate_tokens,
+    accumulate_stream_text,
+    extract_token_usage,
+    forward_request,
+    parse_sse_chunk,
+    process_request,
+    stream_request,
 )
 from app.services.ssrf_guard import SSRFError
-from app.services.audit_service import write_audit_record
-from app.core.rate_limit import rate_limited_api_key
 
 logger = logging.getLogger(__name__)
 SUPPORTED_CHAT_COMPLETIONS_PROVIDERS = {"openai"}
@@ -29,7 +34,9 @@ router = APIRouter()
 settings = get_settings()
 
 
-async def _resolve_provider_config(db: AsyncSession, project_id: uuid.UUID, provider_hint: Optional[str]) -> ProviderConfig:
+async def _resolve_provider_config(
+    db: AsyncSession, project_id: uuid.UUID, provider_hint: str | None
+) -> ProviderConfig:
     if provider_hint:
         result = await db.execute(
             select(ProviderConfig).where(
@@ -106,9 +113,12 @@ async def chat_completions(
     try:
         body = json.loads(body_bytes)
     except json.JSONDecodeError:
-        raise HTTPException(400, "Invalid JSON")
+        raise HTTPException(400, "Invalid JSON") from None
     if not isinstance(body, dict) or "messages" not in body:
         raise HTTPException(400, "Missing 'messages' field")
+    messages = body["messages"]
+    if not isinstance(messages, list) or not all(isinstance(m, dict) for m in messages):
+        raise HTTPException(400, "'messages' must be a list of objects")
 
     async with AsyncSessionLocal() as db:
         provider_config = await _resolve_provider_config(db, api_key.project_id, provider_hint)
@@ -116,18 +126,25 @@ async def chat_completions(
     if provider_config.provider not in SUPPORTED_CHAT_COMPLETIONS_PROVIDERS:
         # Anthropic uses a different API shape (/v1/messages); forwarding OpenAI-format
         # bodies to it fails with confusing upstream errors, so refuse clearly instead.
-        return JSONResponse(status_code=501, content={"error": {
-            "message": f"Provider '{provider_config.provider}' is not supported yet on /v1/chat/completions",
-            "type": "provider_not_supported",
-        }})
+        return JSONResponse(
+            status_code=501,
+            content={
+                "error": {
+                    "message": f"Provider '{provider_config.provider}' is not supported yet on /v1/chat/completions",
+                    "type": "provider_not_supported",
+                }
+            },
+        )
 
     client_ip = request.client.host if request.client else None
-    model = body.get("model", "unknown")
+    model = model_label(body.get("model"))
     is_stream = body.get("stream", False)
     raw_request = json.dumps(body)
 
     try:
-        modified_body, threat_summary, action_taken = await process_request(body, provider_config, request_id, client_ip)
+        modified_body, threat_summary, action_taken = await process_request(
+            body, provider_config, request_id, client_ip
+        )
     except PromptInjectionBlocked as e:
         latency_ms = int((time.perf_counter() - start_time) * 1000)
         threat_summary = dict(e.threat_summary)
@@ -135,57 +152,121 @@ async def chat_completions(
         threat_summary["reason"] = str(e)
         background_tasks.add_task(
             _audit_background,
-            project_id=api_key.project_id, request_id=request_id,
-            provider=provider_config.provider, model=model,
-            latency_ms=latency_ms, input_tokens=_estimate_tokens(raw_request), output_tokens=0,
-            action_taken="blocked", threat_summary=threat_summary, status_code=403,
-            client_ip=client_ip, raw_request=raw_request,
+            project_id=api_key.project_id,
+            request_id=request_id,
+            provider=provider_config.provider,
+            model=model,
+            latency_ms=latency_ms,
+            input_tokens=_estimate_tokens(raw_request),
+            output_tokens=0,
+            action_taken="blocked",
+            threat_summary=threat_summary,
+            status_code=403,
+            client_ip=client_ip,
+            raw_request=raw_request,
         )
-        return JSONResponse(status_code=403, content={"error": {"message": "Request blocked by security policy", "type": "security_policy_violation"}})
+        return JSONResponse(
+            status_code=403,
+            content={"error": {"message": "Request blocked by security policy", "type": "security_policy_violation"}},
+        )
 
     masked_request = json.dumps(modified_body) if modified_body is not body else None
 
     try:
         if is_stream:
             return await _handle_streaming(
-                modified_body, provider_config, background_tasks, api_key, request_id, model,
-                start_time, raw_request, masked_request, threat_summary, action_taken, client_ip,
+                modified_body,
+                provider_config,
+                background_tasks,
+                api_key,
+                request_id,
+                model,
+                start_time,
+                raw_request,
+                masked_request,
+                threat_summary,
+                action_taken,
+                client_ip,
             )
         else:
             return await _handle_non_streaming(
-                modified_body, provider_config, background_tasks, api_key, request_id, model,
-                start_time, raw_request, masked_request, threat_summary, action_taken, client_ip,
+                modified_body,
+                provider_config,
+                background_tasks,
+                api_key,
+                request_id,
+                model,
+                start_time,
+                raw_request,
+                masked_request,
+                threat_summary,
+                action_taken,
+                client_ip,
             )
     except SSRFError as e:
-        raise HTTPException(502, f"Upstream request blocked: {e}")
+        raise HTTPException(502, f"Upstream request blocked: {e}") from e
     except httpx.TimeoutException:
-        raise HTTPException(504, "Upstream request timed out")
+        raise HTTPException(504, "Upstream request timed out") from None
     except httpx.HTTPError as e:
-        logger.exception(f"Upstream HTTP error: {e}")
-        raise HTTPException(502, "Upstream request failed")
+        logger.exception("Upstream HTTP error: %s", e)
+        raise HTTPException(502, "Upstream request failed") from e
 
 
-async def _handle_non_streaming(body, provider_config, background_tasks, api_key, request_id, model, start_time, raw_request, masked_request, threat_summary, action_taken, client_ip):
+async def _handle_non_streaming(
+    body,
+    provider_config,
+    background_tasks,
+    api_key,
+    request_id,
+    model,
+    start_time,
+    raw_request,
+    masked_request,
+    threat_summary,
+    action_taken,
+    client_ip,
+):
     response = await forward_request(body, provider_config)
     latency_ms = int((time.perf_counter() - start_time) * 1000)
     try:
         response_json = response.json()
     except json.JSONDecodeError:
-        raise HTTPException(502, "Upstream returned a non-JSON response")
+        raise HTTPException(502, "Upstream returned a non-JSON response") from None
     input_tokens, output_tokens = extract_token_usage(response_json)
     background_tasks.add_task(
         _audit_background,
-        project_id=api_key.project_id, request_id=request_id,
-        provider=provider_config.provider, model=model,
-        latency_ms=latency_ms, input_tokens=input_tokens, output_tokens=output_tokens,
-        action_taken=action_taken, threat_summary=threat_summary, status_code=response.status_code,
-        client_ip=client_ip, raw_request=raw_request, masked_request=masked_request,
+        project_id=api_key.project_id,
+        request_id=request_id,
+        provider=provider_config.provider,
+        model=model,
+        latency_ms=latency_ms,
+        input_tokens=input_tokens,
+        output_tokens=output_tokens,
+        action_taken=action_taken,
+        threat_summary=threat_summary,
+        status_code=response.status_code,
+        client_ip=client_ip,
+        raw_request=raw_request,
+        masked_request=masked_request,
         raw_response=response.text,
     )
     return JSONResponse(content=response_json, status_code=response.status_code)
 
 
-async def _handle_streaming(body, provider_config, background_tasks, api_key, request_id, model, start_time, raw_request, masked_request, threat_summary, action_taken, client_ip):
+async def _handle_streaming(
+    body,
+    provider_config,
+    background_tasks,
+    api_key,
+    request_id,
+    model,
+    start_time,
+    raw_request,
+    masked_request,
+    threat_summary,
+    action_taken,
+    client_ip,
+):
     upstream_response, byte_iterator = await stream_request(body, provider_config)
     if upstream_response.status_code >= 400:
         error_body = await upstream_response.aread()
@@ -193,15 +274,24 @@ async def _handle_streaming(body, provider_config, background_tasks, api_key, re
         latency_ms = int((time.perf_counter() - start_time) * 1000)
         background_tasks.add_task(
             _audit_background,
-            project_id=api_key.project_id, request_id=request_id,
-            provider=provider_config.provider, model=model,
-            latency_ms=latency_ms, input_tokens=_estimate_tokens(raw_request), output_tokens=0,
-            action_taken=action_taken, threat_summary=threat_summary,
-            status_code=upstream_response.status_code, client_ip=client_ip,
-            raw_request=raw_request, masked_request=masked_request,
+            project_id=api_key.project_id,
+            request_id=request_id,
+            provider=provider_config.provider,
+            model=model,
+            latency_ms=latency_ms,
+            input_tokens=_estimate_tokens(raw_request),
+            output_tokens=0,
+            action_taken=action_taken,
+            threat_summary=threat_summary,
+            status_code=upstream_response.status_code,
+            client_ip=client_ip,
+            raw_request=raw_request,
+            masked_request=masked_request,
             raw_response=error_body.decode("utf-8", errors="replace"),
         )
-        return StreamingResponse(iter([error_body]), status_code=upstream_response.status_code, media_type="application/json")
+        return StreamingResponse(
+            iter([error_body]), status_code=upstream_response.status_code, media_type="application/json"
+        )
 
     accumulated_text = ""
     buffer_size = 0
@@ -214,7 +304,7 @@ async def _handle_streaming(body, provider_config, background_tasks, api_key, re
             async for chunk in byte_iterator:
                 buffer_size += len(chunk)
                 if buffer_size > max_buffer:
-                    logger.warning(f"Stream exceeded max buffer for {request_id}")
+                    logger.warning("Stream exceeded max buffer for %s", request_id)
                     break
                 pending, events = feed_sse_buffer(pending, chunk)
                 for parsed in events:
@@ -229,13 +319,19 @@ async def _handle_streaming(body, provider_config, background_tasks, api_key, re
             # Schedule before any further await. A cancellation during close
             # must not skip the audit write.
             audit = _schedule_audit(
-                project_id=api_key.project_id, request_id=request_id,
-                provider=provider_config.provider, model=model,
-                latency_ms=latency_ms, input_tokens=_estimate_tokens(raw_request),
+                project_id=api_key.project_id,
+                request_id=request_id,
+                provider=provider_config.provider,
+                model=model,
+                latency_ms=latency_ms,
+                input_tokens=_estimate_tokens(raw_request),
                 output_tokens=_estimate_tokens(accumulated_text),
-                action_taken=action_taken, threat_summary=threat_summary,
-                status_code=200, client_ip=client_ip,
-                raw_request=raw_request, masked_request=masked_request,
+                action_taken=action_taken,
+                threat_summary=threat_summary,
+                status_code=200,
+                client_ip=client_ip,
+                raw_request=raw_request,
+                masked_request=masked_request,
                 raw_response=accumulated_text,
             )
             try:
@@ -245,6 +341,8 @@ async def _handle_streaming(body, provider_config, background_tasks, api_key, re
             await asyncio.shield(audit)
 
     return StreamingResponse(
-        stream_with_audit(), status_code=200, media_type="text/event-stream",
+        stream_with_audit(),
+        status_code=200,
+        media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "X-Aegis-Request-ID": request_id},
     )

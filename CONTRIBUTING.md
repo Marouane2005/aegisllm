@@ -4,7 +4,7 @@ Issues and pull requests are welcome. Bug reports that include a failing test ar
 
 ## Setup
 
-Python 3.11 or 3.12, Postgres 16, Redis 7, Node 20.
+Python 3.11 or 3.12, Postgres 16, Redis 7, Node 22.
 
 ```bash
 python -m venv .venv && . .venv/bin/activate
@@ -13,7 +13,9 @@ cp .env.example .env
 # Point POSTGRES_HOST and REDIS_URL at the services you just started.
 alembic upgrade head
 pytest
-ruff check app tests
+ruff check app tests scripts alembic
+ruff format app tests scripts alembic
+mypy
 ```
 
 Frontend:
@@ -22,6 +24,7 @@ Frontend:
 cd frontend
 npm ci
 npm run lint
+npm run format:check
 npm run typecheck
 npm run build
 ```
@@ -37,10 +40,10 @@ Injection changes should keep `tests/test_injection_corpus.py` green and should 
 ## Pull requests
 
 - Keep the change focused. A bug fix and its regression test belong together.
-- `ruff check app tests` and the mypy command in the README should pass.
-- Migrations go in `alembic/versions` and move forward from the current head.
+- `ruff check`, `ruff format --check` and `mypy` should pass.
+- Migrations go in `alembic/versions` and move forward from the current head. `alembic check` must report no drift against the models.
 - Do not commit `.env`, provider keys, or a real `FERNET_MASTER_KEY`.
 
 ## Code style
 
-Match the surrounding code. ruff's checked rules are in `ruff.toml` (`E4`, `E7`, `E9`, `F`, with `E712` ignored because SQLAlchemy filters use `== True`). New security checks belong next to the existing ones in `app/services`, with a test that fails on the previous behavior.
+Match the surrounding code. Python is formatted with `ruff format`; the lint rules are in `ruff.toml` (pyflakes, pycodestyle errors, import order, bugbear and pyupgrade, with `E712` ignored because SQLAlchemy filters use `== True`). The frontend uses ESLint and Prettier; its design tokens and the reasoning behind them are at the top of `frontend/src/index.css`. New security checks belong next to the existing ones in `app/services`, with a test that fails on the previous behavior.

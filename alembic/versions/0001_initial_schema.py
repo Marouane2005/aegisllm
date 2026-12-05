@@ -5,15 +5,18 @@ Revises:
 Create Date: 2026-10-22 00:00:00.000000
 
 """
-from typing import Sequence, Union
-from alembic import op
+
+from collections.abc import Sequence
+
 import sqlalchemy as sa
 from sqlalchemy.dialects import postgresql
 
+from alembic import op
+
 revision: str = "0001_initial"
-down_revision: Union[str, None] = None
-branch_labels: Union[str, Sequence[str], None] = None
-depends_on: Union[str, Sequence[str], None] = None
+down_revision: str | None = None
+branch_labels: str | Sequence[str] | None = None
+depends_on: str | Sequence[str] | None = None
 
 
 def upgrade() -> None:
@@ -30,7 +33,9 @@ def upgrade() -> None:
     op.create_table(
         "projects",
         sa.Column("id", postgresql.UUID(as_uuid=True), primary_key=True),
-        sa.Column("owner_id", postgresql.UUID(as_uuid=True), sa.ForeignKey("users.id", ondelete="CASCADE"), nullable=False),
+        sa.Column(
+            "owner_id", postgresql.UUID(as_uuid=True), sa.ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+        ),
         sa.Column("name", sa.String(100), nullable=False),
         sa.Column("retention_days", sa.Integer(), server_default="30", nullable=False),
         sa.Column("created_at", sa.DateTime(), nullable=False),
@@ -39,7 +44,12 @@ def upgrade() -> None:
     op.create_table(
         "provider_configs",
         sa.Column("id", postgresql.UUID(as_uuid=True), primary_key=True),
-        sa.Column("project_id", postgresql.UUID(as_uuid=True), sa.ForeignKey("projects.id", ondelete="CASCADE"), nullable=False),
+        sa.Column(
+            "project_id",
+            postgresql.UUID(as_uuid=True),
+            sa.ForeignKey("projects.id", ondelete="CASCADE"),
+            nullable=False,
+        ),
         sa.Column("provider", sa.String(50), nullable=False),
         sa.Column("encrypted_api_key", sa.Text(), nullable=False),
         sa.Column("base_url", sa.String(255), nullable=True),
@@ -51,7 +61,12 @@ def upgrade() -> None:
     op.create_table(
         "api_keys",
         sa.Column("id", postgresql.UUID(as_uuid=True), primary_key=True),
-        sa.Column("project_id", postgresql.UUID(as_uuid=True), sa.ForeignKey("projects.id", ondelete="CASCADE"), nullable=False),
+        sa.Column(
+            "project_id",
+            postgresql.UUID(as_uuid=True),
+            sa.ForeignKey("projects.id", ondelete="CASCADE"),
+            nullable=False,
+        ),
         sa.Column("key_hash", sa.String(64), unique=True, nullable=False),
         sa.Column("key_prefix", sa.String(20), nullable=False),
         sa.Column("name", sa.String(100), nullable=False),
@@ -65,7 +80,12 @@ def upgrade() -> None:
     op.create_table(
         "audit_logs",
         sa.Column("id", postgresql.UUID(as_uuid=True), primary_key=True),
-        sa.Column("project_id", postgresql.UUID(as_uuid=True), sa.ForeignKey("projects.id", ondelete="CASCADE"), nullable=False),
+        sa.Column(
+            "project_id",
+            postgresql.UUID(as_uuid=True),
+            sa.ForeignKey("projects.id", ondelete="CASCADE"),
+            nullable=False,
+        ),
         sa.Column("request_id", sa.String(64), unique=True, nullable=False),
         sa.Column("provider", sa.String(50), nullable=False),
         sa.Column("model", sa.String(100), nullable=False),
@@ -86,7 +106,13 @@ def upgrade() -> None:
     op.create_table(
         "audit_payloads",
         sa.Column("id", postgresql.UUID(as_uuid=True), primary_key=True),
-        sa.Column("audit_log_id", postgresql.UUID(as_uuid=True), sa.ForeignKey("audit_logs.id", ondelete="CASCADE"), unique=True, nullable=False),
+        sa.Column(
+            "audit_log_id",
+            postgresql.UUID(as_uuid=True),
+            sa.ForeignKey("audit_logs.id", ondelete="CASCADE"),
+            unique=True,
+            nullable=False,
+        ),
         sa.Column("raw_request", sa.Text(), nullable=True),
         sa.Column("masked_request", sa.Text(), nullable=True),
         sa.Column("raw_response", sa.Text(), nullable=True),

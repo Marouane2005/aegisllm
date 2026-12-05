@@ -61,13 +61,15 @@ def test_sse_buffer_reassembles_split_chunks():
 @pytest.mark.asyncio
 async def test_split_stream_is_audited_in_full(client, project_with_key, patched_stream):
     _, api_key, project_id = project_with_key
-    patched_stream["built"] = lambda: _upstream([
-        b'data: {"choices":[{"delta":{"content":"He',
-        b'llo"}}]}\n\n',
-        b'data: {"choices":[{"delta":{"content":"!"}}]}\n',
-        b"\n",
-        b"data: [DONE]\n\n",
-    ])
+    patched_stream["built"] = lambda: _upstream(
+        [
+            b'data: {"choices":[{"delta":{"content":"He',
+            b'llo"}}]}\n\n',
+            b'data: {"choices":[{"delta":{"content":"!"}}]}\n',
+            b"\n",
+            b"data: [DONE]\n\n",
+        ]
+    )
     resp = await client.post(
         "/v1/chat/completions",
         headers={"Authorization": f"Bearer {api_key}"},
@@ -94,6 +96,7 @@ async def test_stream_disconnect_still_writes_audit(client, project_with_key, pa
     a disconnect. Driving the app and cancelling the task can.
     """
     from app.main import app
+
     _, api_key, _ = project_with_key
     release = asyncio.Event()
 
@@ -112,16 +115,24 @@ async def test_stream_disconnect_still_writes_audit(client, project_with_key, pa
         return Response(), chunks(), {"n": 0}
 
     patched_stream["built"] = built
-    body = json.dumps({"model": "gpt-4o-mini", "stream": True, "messages": [{"role": "user", "content": "hi"}]}).encode()
+    body = json.dumps(
+        {"model": "gpt-4o-mini", "stream": True, "messages": [{"role": "user", "content": "hi"}]}
+    ).encode()
     scope = {
-        "type": "http", "asgi": {"version": "3.0"}, "http_version": "1.1",
-        "method": "POST", "scheme": "http", "path": "/v1/chat/completions",
-        "raw_path": b"/v1/chat/completions", "query_string": b"",
+        "type": "http",
+        "asgi": {"version": "3.0"},
+        "http_version": "1.1",
+        "method": "POST",
+        "scheme": "http",
+        "path": "/v1/chat/completions",
+        "raw_path": b"/v1/chat/completions",
+        "query_string": b"",
         "headers": [
             (b"authorization", f"Bearer {api_key}".encode()),
             (b"content-type", b"application/json"),
         ],
-        "client": ("127.0.0.1", 1234), "server": ("test", 80),
+        "client": ("127.0.0.1", 1234),
+        "server": ("test", 80),
     }
     sent = []
     first_body = asyncio.Event()
@@ -146,7 +157,7 @@ async def test_stream_disconnect_still_writes_audit(client, project_with_key, pa
     task.cancel()
     try:
         await asyncio.wait_for(task, timeout=2)
-    except (asyncio.CancelledError, asyncio.TimeoutError):
+    except (TimeoutError, asyncio.CancelledError):
         pass
     if not task.done():
         raise AssertionError("request task ignored cancellation")
@@ -159,7 +170,9 @@ async def test_stream_disconnect_still_writes_audit(client, project_with_key, pa
     assert request_id
     for _ in range(50):
         async with AsyncSessionLocal() as session:
-            log = (await session.execute(select(AuditLog).where(AuditLog.request_id == request_id))).scalar_one_or_none()
+            log = (
+                await session.execute(select(AuditLog).where(AuditLog.request_id == request_id))
+            ).scalar_one_or_none()
         if log is not None:
             break
         await asyncio.sleep(0.05)

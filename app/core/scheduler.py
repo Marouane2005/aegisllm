@@ -1,17 +1,15 @@
 import logging
-from datetime import datetime, timedelta, timezone
+from datetime import timedelta
+
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from sqlalchemy import delete, select
+
+from app.core.clock import utcnow_naive
 from app.core.config import get_settings
-from app.db.session import AsyncSessionLocal
 from app.db.models import AuditLog, AuditPayload, Project
+from app.db.session import AsyncSessionLocal
 
 logger = logging.getLogger(__name__)
-
-
-def _utcnow_naive() -> datetime:
-    # audit_logs.timestamp is naive UTC; asyncpg rejects tz-aware params for it
-    return datetime.now(timezone.utc).replace(tzinfo=None)
 
 
 async def _delete_in_batches(session, log_id_query, batch_size: int, delete_logs: bool) -> int:
@@ -40,7 +38,7 @@ async def cleanup_old_payloads() -> dict:
         try:
             projects = (await session.execute(select(Project))).scalars().all()
             for project in projects:
-                cutoff = _utcnow_naive() - timedelta(days=project.retention_days)
+                cutoff = utcnow_naive() - timedelta(days=project.retention_days)
                 q = (
                     select(AuditLog.id)
                     .join(AuditPayload, AuditPayload.audit_log_id == AuditLog.id)
@@ -49,16 +47,17 @@ async def cleanup_old_payloads() -> dict:
                 stats["payloads"] += await _delete_in_batches(session, q, batch, delete_logs=False)
 
             if settings.AUDIT_LOG_RETENTION_DAYS > 0:
-                cutoff = _utcnow_naive() - timedelta(days=settings.AUDIT_LOG_RETENTION_DAYS)
+                cutoff = utcnow_naive() - timedelta(days=settings.AUDIT_LOG_RETENTION_DAYS)
                 q = select(AuditLog.id).where(AuditLog.timestamp < cutoff)
                 stats["audit_logs"] += await _delete_in_batches(session, q, batch, delete_logs=True)
             logger.info(
                 "Cleanup complete. Deleted %d payloads and %d audit_logs rows.",
-                stats["payloads"], stats["audit_logs"],
+                stats["payloads"],
+                stats["audit_logs"],
             )
         except Exception as e:
             await session.rollback()
-            logger.exception(f"Cleanup failed: {e}")
+            logger.exception("Cleanup failed: %s", e)
     return stats
 
 
@@ -79,6 +78,8 @@ def start_scheduler() -> AsyncIOScheduler:
     scheduler.start()
     logger.info(
         "Scheduled retention cleanup daily at %02d:%02d UTC (audit_logs window: %s days)",
-        settings.CLEANUP_HOUR_UTC, settings.CLEANUP_MINUTE_UTC, settings.AUDIT_LOG_RETENTION_DAYS,
+        settings.CLEANUP_HOUR_UTC,
+        settings.CLEANUP_MINUTE_UTC,
+        settings.AUDIT_LOG_RETENTION_DAYS,
     )
     return scheduler

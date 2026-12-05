@@ -1,16 +1,17 @@
 import logging
 from contextlib import asynccontextmanager
 from pathlib import Path
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse, FileResponse
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from slowapi.errors import RateLimitExceeded
 
+from app.api import admin, auth, proxy
 from app.core.config import get_settings
-from app.core.scheduler import start_scheduler
 from app.core.rate_limit import limiter
-from app.api import auth, admin, proxy
+from app.core.scheduler import start_scheduler
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s | %(levelname)s | %(name)s | %(message)s")
 logger = logging.getLogger(__name__)
@@ -25,12 +26,21 @@ async def lifespan(app: FastAPI):
     yield
     logger.info("AegisLLM shutting down...")
     from app.services.proxy_service import close_client
+
     await close_client()
 
 
-app = FastAPI(title=settings.APP_NAME, version="0.2.0", lifespan=lifespan, docs_url="/docs" if settings.DEBUG else None, redoc_url=None)
+app = FastAPI(
+    title=settings.APP_NAME,
+    version="0.2.0",
+    lifespan=lifespan,
+    docs_url="/docs" if settings.DEBUG else None,
+    redoc_url=None,
+)
 app.state.limiter = limiter
-app.add_exception_handler(RateLimitExceeded, lambda r, e: JSONResponse(status_code=429, content={"detail": "Rate limit exceeded"}))
+app.add_exception_handler(
+    RateLimitExceeded, lambda r, e: JSONResponse(status_code=429, content={"detail": "Rate limit exceeded"})
+)
 
 app.add_middleware(
     CORSMiddleware,

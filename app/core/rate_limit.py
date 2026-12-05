@@ -3,7 +3,6 @@ import logging
 import math
 import time
 import uuid
-from typing import cast
 
 from fastapi import Depends, HTTPException, Request
 from limits import parse
@@ -14,7 +13,7 @@ from app.api.deps import authenticate_api_key
 from app.core.config import get_settings
 from app.db.models import ApiKey
 from app.db.session import AsyncSessionLocal
-from app.services.audit_service import write_audit_record
+from app.services.audit_service import model_label, write_audit_record
 
 logger = logging.getLogger(__name__)
 
@@ -40,8 +39,7 @@ async def _requested_model(request: Request) -> str:
         body = json.loads(await request.body())
     except Exception:
         return "unknown"
-    model = body.get("model") if isinstance(body, dict) else None
-    return model[:100] if isinstance(model, str) and model else "unknown"
+    return model_label(body.get("model") if isinstance(body, dict) else None)
 
 
 async def _audit_rate_limited(request: Request, api_key: ApiKey, limit: int, retry_after: int) -> None:
@@ -51,7 +49,7 @@ async def _audit_rate_limited(request: Request, api_key: ApiKey, limit: int, ret
         async with AsyncSessionLocal() as session:
             await write_audit_record(
                 db=session,
-                project_id=cast(uuid.UUID, api_key.project_id),
+                project_id=api_key.project_id,
                 request_id=str(uuid.uuid4()),
                 provider=provider,
                 model=await _requested_model(request),

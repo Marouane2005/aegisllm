@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Fail when config or compose reads a variable that .env.example does not list."""
+
 import ast
 import re
 import sys

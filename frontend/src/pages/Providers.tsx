@@ -1,131 +1,282 @@
-import { useState, useEffect } from 'react';
-import { useParams, Link } from 'react-router-dom';
+import { Plus, Server } from 'lucide-react';
+import { FormEvent, useState } from 'react';
+import { useParams } from 'react-router-dom';
 import api from '../api/client';
-import { parseApiDate } from '../lib/time';
+import type { ProviderConfig } from '../api/types';
+import ProjectHeader from '../components/ProjectHeader';
+import { EmptyState, ErrorState, Field, InlineError, SkeletonRows, StatusBadge } from '../components/ui';
+import { useResource } from '../hooks/useResource';
+import { errorMessage } from '../lib/errors';
+import { formatDate } from '../lib/format';
 
-interface ProviderConfig { id: string; provider: string; base_url: string | null; is_active: boolean; created_at: string; }
+const PROVIDER_LABEL: Record<string, string> = { openai: 'OpenAI', anthropic: 'Anthropic' };
+const DEFAULT_BASE: Record<string, string> = {
+  openai: 'https://api.openai.com',
+  anthropic: 'https://api.anthropic.com',
+};
+
+type Editing = { mode: 'create' } | { mode: 'edit'; config: ProviderConfig };
 
 export default function Providers() {
-  const { projectId } = useParams<{ projectId: string }>();
-  const [configs, setConfigs] = useState<ProviderConfig[]>([]);
-  const [showCreate, setShowCreate] = useState(false);
-  const [editingId, setEditingId] = useState<string | null>(null);
-  const [provider, setProvider] = useState<'openai' | 'anthropic'>('openai');
-  const [apiKey, setApiKey] = useState('');
-  const [baseUrl, setBaseUrl] = useState('');
-  const [loading, setLoading] = useState(true);
+  const { projectId = '' } = useParams<{ projectId: string }>();
+  const configs = useResource(
+    async () => (await api.get<ProviderConfig[]>(`/admin/projects/${projectId}/providers`)).data,
+    [projectId],
+  );
+  const [editing, setEditing] = useState<Editing | null>(null);
+  const [toggling, setToggling] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
 
-  useEffect(() => { fetchConfigs(); }, [projectId]);
+  const list = configs.data ?? [];
+  const configured = new Set(list.map((c) => c.provider));
+  const canAdd = configured.size < Object.keys(PROVIDER_LABEL).length;
 
-  const fetchConfigs = async () => {
-    setLoading(true);
-    try { const res = await api.get(`/admin/projects/${projectId}/providers`); setConfigs(res.data); }
-    finally { setLoading(false); }
+  const toggle = async (config: ProviderConfig) => {
+    setToggling(config.id);
+    setActionError(null);
+    try {
+      await api.patch(`/admin/projects/${projectId}/providers/${config.id}`, { is_active: !config.is_active });
+      await configs.reload();
+    } catch (err) {
+      setActionError(errorMessage(err, 'Could not update the provider.'));
+    } finally {
+      setToggling(null);
+    }
   };
 
-  const resetForm = () => { setProvider('openai'); setApiKey(''); setBaseUrl(''); setShowCreate(false); setEditingId(null); };
-
-  const handleCreate = async (e: React.FormEvent) => {
-    e.preventDefault();
-    await api.post(`/admin/projects/${projectId}/providers`, { provider, api_key: apiKey, base_url: baseUrl || null });
-    resetForm(); fetchConfigs();
-  };
-
-  const handleUpdate = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!editingId) return;
-    const payload: any = {};
-    if (apiKey) payload.api_key = apiKey;
-    if (baseUrl !== undefined) payload.base_url = baseUrl || null;
-    await api.patch(`/admin/projects/${projectId}/providers/${editingId}`, payload);
-    resetForm(); fetchConfigs();
-  };
-
-  const handleToggleActive = async (config: ProviderConfig) => {
-    await api.patch(`/admin/projects/${projectId}/providers/${config.id}`, { is_active: !config.is_active });
-    fetchConfigs();
-  };
-
-  const startEdit = (config: ProviderConfig) => {
-    setEditingId(config.id);
-    setProvider(config.provider as 'openai' | 'anthropic');
-    setApiKey('');
-    setBaseUrl(config.base_url || '');
-    setShowCreate(true);
-  };
+  const addButton = canAdd && (
+    <button type="button" className="btn-primary" onClick={() => setEditing({ mode: 'create' })}>
+      <Plus aria-hidden className="h-4 w-4" />
+      Add provider
+    </button>
+  );
 
   return (
-    <div>
-      <div className="mb-4"><Link to="/projects" className="text-primary-600 hover:underline">← Back to Projects</Link></div>
-      <h1 className="text-3xl font-bold mb-2">Provider Configurations</h1>
-      <p className="text-gray-600 mb-6">Upstream API keys are encrypted at rest. They are never returned to the dashboard.</p>
+    <>
+      <ProjectHeader projectId={projectId} actions={!editing && addButton} />
 
-      <button onClick={() => { resetForm(); setShowCreate(true); }} className="bg-primary-600 text-white px-4 py-2 rounded-md hover:bg-primary-700 mb-6">+ Add Provider</button>
+      <p className="mb-6 max-w-prose text-ink-600">
+        Upstream keys are encrypted with <code className="mono">FERNET_MASTER_KEY</code> and never sent back to the
+        dashboard. With no <code className="mono">X-Aegis-Provider</code> header, the oldest active provider is used.
+      </p>
 
-      {showCreate && (
-        <div className="bg-white p-6 rounded-lg shadow mb-6">
-          <h2 className="text-lg font-semibold mb-4">{editingId ? 'Update Provider' : 'Add Provider'}</h2>
-          <form onSubmit={editingId ? handleUpdate : handleCreate} className="space-y-4">
-            <div>
-              <label className="block text-sm font-medium mb-1">Provider</label>
-              <select value={provider} onChange={(e) => setProvider(e.target.value as any)} disabled={!!editingId} className="w-full px-3 py-2 border border-gray-300 rounded-md disabled:bg-gray-100">
-                <option value="openai">OpenAI</option>
-                <option value="anthropic">Anthropic</option>
-              </select>
-            </div>
-            <div>
-              <label className="block text-sm font-medium mb-1">API Key {editingId && <span className="text-gray-500">(leave blank to keep current)</span>}</label>
-              <input type="password" value={apiKey} onChange={(e) => setApiKey(e.target.value)} required={!editingId} placeholder={editingId ? '••••••••••••' : 'sk-...'} className="w-full px-3 py-2 border border-gray-300 rounded-md font-mono" />
-            </div>
-            <div>
-              <label className="block text-sm font-medium mb-1">Base URL <span className="text-gray-500">(optional)</span></label>
-              <input type="url" value={baseUrl} onChange={(e) => setBaseUrl(e.target.value)} placeholder="https://api.openai.com" className="w-full px-3 py-2 border border-gray-300 rounded-md" />
-            </div>
-            <div className="flex gap-2">
-              <button type="submit" className="bg-primary-600 text-white px-4 py-2 rounded-md">{editingId ? 'Update' : 'Create'}</button>
-              <button type="button" onClick={resetForm} className="bg-gray-200 px-4 py-2 rounded-md">Cancel</button>
-            </div>
-          </form>
+      {editing && (
+        <ProviderForm
+          key={editing.mode === 'edit' ? editing.config.id : 'new'}
+          projectId={projectId}
+          editing={editing}
+          taken={configured}
+          onCancel={() => setEditing(null)}
+          onSaved={() => {
+            setEditing(null);
+            void configs.reload();
+          }}
+        />
+      )}
+
+      {actionError && (
+        <div className="mb-4">
+          <InlineError message={actionError} />
         </div>
       )}
 
-      <div className="bg-white rounded-lg shadow overflow-hidden">
-        <table className="w-full">
-          <thead className="bg-gray-50">
-            <tr>
-              <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Provider</th>
-              <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Base URL</th>
-              <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Status</th>
-              <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Created</th>
-              <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Actions</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-gray-200">
-            {loading ? (
-              <tr><td colSpan={5} className="px-6 py-8 text-center text-gray-500">Loading...</td></tr>
-            ) : configs.length === 0 ? (
-              <tr><td colSpan={5} className="px-6 py-8 text-center text-gray-500">No providers configured</td></tr>
-            ) : (
-              configs.map((config) => (
-                <tr key={config.id}>
-                  <td className="px-6 py-4 font-medium capitalize">{config.provider}</td>
-                  <td className="px-6 py-4 font-mono text-sm text-gray-600">{config.base_url || <span className="text-gray-400">(default)</span>}</td>
-                  <td className="px-6 py-4">
-                    <span className={`px-2 py-1 text-xs rounded-full ${config.is_active ? 'bg-green-100 text-green-800' : 'bg-gray-100 text-gray-800'}`}>
-                      {config.is_active ? 'Active' : 'Disabled'}
-                    </span>
-                  </td>
-                  <td className="px-6 py-4 text-sm text-gray-600">{parseApiDate(config.created_at).toLocaleDateString()}</td>
-                  <td className="px-6 py-4 space-x-3">
-                    <button onClick={() => startEdit(config)} className="text-primary-600 hover:underline text-sm">Edit</button>
-                    <button onClick={() => handleToggleActive(config)} className="text-gray-600 hover:underline text-sm">{config.is_active ? 'Disable' : 'Enable'}</button>
-                  </td>
+      <div className="panel overflow-hidden">
+        {configs.loading && !configs.data ? (
+          <SkeletonRows rows={2} />
+        ) : configs.error ? (
+          <ErrorState error={configs.error} onRetry={configs.reload} />
+        ) : list.length === 0 ? (
+          <EmptyState icon={<Server className="h-6 w-6" />} title="No upstream provider" action={!editing && addButton}>
+            Calls to this project are refused with 403 until a provider key is added.
+          </EmptyState>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th scope="col">Provider</th>
+                  <th scope="col" className="hidden md:table-cell">
+                    Base URL
+                  </th>
+                  <th scope="col">Status</th>
+                  <th scope="col" className="hidden lg:table-cell">
+                    Added
+                  </th>
+                  <th scope="col">
+                    <span className="sr-only">Actions</span>
+                  </th>
                 </tr>
-              ))
-            )}
-          </tbody>
-        </table>
+              </thead>
+              <tbody>
+                {list.map((config) => (
+                  <tr key={config.id}>
+                    <td>
+                      <span className="font-medium">{PROVIDER_LABEL[config.provider] ?? config.provider}</span>
+                      {config.provider === 'anthropic' && (
+                        <span className="block text-sm text-ink-600">Not yet served on /v1/chat/completions (501)</span>
+                      )}
+                    </td>
+                    <td className="mono hidden break-all text-ink-700 md:table-cell">
+                      {config.base_url || (
+                        <span className="text-ink-600">
+                          {DEFAULT_BASE[config.provider]}
+                          <span className="block font-sans text-sm">Default</span>
+                        </span>
+                      )}
+                    </td>
+                    <td>
+                      <StatusBadge active={config.is_active} />
+                    </td>
+                    <td className="hidden whitespace-nowrap text-ink-700 lg:table-cell">
+                      {formatDate(config.created_at)}
+                    </td>
+                    <td className="text-right">
+                      <div className="flex justify-end gap-1 whitespace-nowrap">
+                        <button
+                          type="button"
+                          className="btn-ghost px-3"
+                          onClick={() => setEditing({ mode: 'edit', config })}
+                        >
+                          Edit
+                        </button>
+                        <button
+                          type="button"
+                          className="btn-ghost px-3"
+                          onClick={() => toggle(config)}
+                          disabled={toggling === config.id}
+                        >
+                          {config.is_active ? 'Disable' : 'Enable'}
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
       </div>
-    </div>
+    </>
+  );
+}
+
+function ProviderForm({
+  projectId,
+  editing,
+  taken,
+  onCancel,
+  onSaved,
+}: {
+  projectId: string;
+  editing: Editing;
+  taken: Set<string>;
+  onCancel: () => void;
+  onSaved: () => void;
+}) {
+  const isEdit = editing.mode === 'edit';
+  const firstFree = (['openai', 'anthropic'] as const).find((p) => !taken.has(p)) ?? 'openai';
+  const [provider, setProvider] = useState<string>(isEdit ? editing.config.provider : firstFree);
+  const [apiKey, setApiKey] = useState('');
+  const [baseUrl, setBaseUrl] = useState(isEdit ? (editing.config.base_url ?? '') : '');
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    setSaving(true);
+    setError(null);
+    try {
+      if (isEdit) {
+        const payload: Record<string, string | null> = { base_url: baseUrl.trim() || null };
+        if (apiKey) payload.api_key = apiKey;
+        await api.patch(`/admin/projects/${projectId}/providers/${editing.config.id}`, payload);
+      } else {
+        await api.post(`/admin/projects/${projectId}/providers`, {
+          provider,
+          api_key: apiKey,
+          base_url: baseUrl.trim() || null,
+        });
+      }
+      onSaved();
+    } catch (err) {
+      setError(errorMessage(err, 'Could not save the provider.'));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <section className="panel mb-6 p-6" aria-labelledby="provider-form-heading">
+      <h2 id="provider-form-heading" className="text-lg">
+        {isEdit ? `Edit ${PROVIDER_LABEL[provider] ?? provider}` : 'Add provider'}
+      </h2>
+      <form onSubmit={submit} className="mt-6 grid gap-6 md:grid-cols-2">
+        <Field
+          label="Provider"
+          hint={provider === 'anthropic' ? 'Stored, but /v1/chat/completions answers 501 for it today.' : undefined}
+        >
+          {(props) => (
+            <select
+              {...props}
+              className="control"
+              value={provider}
+              disabled={isEdit}
+              onChange={(e) => setProvider(e.target.value)}
+            >
+              {Object.entries(PROVIDER_LABEL).map(([value, label]) => (
+                <option key={value} value={value} disabled={!isEdit && taken.has(value)}>
+                  {label}
+                  {!isEdit && taken.has(value) ? ' (already added)' : ''}
+                </option>
+              ))}
+            </select>
+          )}
+        </Field>
+        <Field label="API key" hint={isEdit ? 'Leave blank to keep the stored key.' : undefined}>
+          {(props) => (
+            <input
+              {...props}
+              className="control mono"
+              type="password"
+              autoComplete="off"
+              required={!isEdit}
+              value={apiKey}
+              placeholder={isEdit ? 'Unchanged' : provider === 'anthropic' ? 'sk-ant-…' : 'sk-…'}
+              onChange={(e) => setApiKey(e.target.value)}
+            />
+          )}
+        </Field>
+        <div className="md:col-span-2">
+          <Field
+            label="Base URL (optional)"
+            hint="The host must be listed in ALLOWED_UPSTREAM_HOSTS; it is checked on every call."
+          >
+            {(props) => (
+              <input
+                {...props}
+                className="control mono"
+                type="url"
+                inputMode="url"
+                maxLength={255}
+                value={baseUrl}
+                placeholder={DEFAULT_BASE[provider]}
+                onChange={(e) => setBaseUrl(e.target.value)}
+              />
+            )}
+          </Field>
+        </div>
+        <div className="space-y-4 md:col-span-2">
+          <InlineError message={error} />
+          <div className="flex flex-wrap gap-2">
+            <button type="submit" className="btn-primary" disabled={saving || (!isEdit && !apiKey)}>
+              {saving ? 'Saving…' : isEdit ? 'Save changes' : 'Add provider'}
+            </button>
+            <button type="button" className="btn-secondary" onClick={onCancel}>
+              Cancel
+            </button>
+          </div>
+        </div>
+      </form>
+    </section>
   );
 }

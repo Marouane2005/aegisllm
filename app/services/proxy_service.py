@@ -1,19 +1,20 @@
 import json
 import logging
-from typing import Optional
-import httpx
 from urllib.parse import urlparse
+
+import httpx
+
 from app.core.config import get_settings
 from app.core.security import decrypt_secret
 from app.db.models import ProviderConfig
-from app.services.pii_detector import detect_pii, mask_text, summarize_findings
 from app.services.injection_guard import evaluate_injection_risk
+from app.services.pii_detector import detect_pii, mask_text, summarize_findings
 from app.services.ssrf_guard import SSRFError, resolve_and_validate
 
 logger = logging.getLogger(__name__)
 settings = get_settings()
 
-_http_client: Optional[httpx.AsyncClient] = None
+_http_client: httpx.AsyncClient | None = None
 
 
 class PromptInjectionBlocked(ValueError):
@@ -83,7 +84,10 @@ async def _build_pinned_request(body: dict, provider_config: ProviderConfig, pat
     headers = _build_upstream_headers(provider_config)
     headers["Host"] = _host_header(target.url)
     return _get_client().build_request(
-        "POST", target.pinned_url, json=body, headers=headers,
+        "POST",
+        target.pinned_url,
+        json=body,
+        headers=headers,
         extensions={"sni_hostname": target.host},
     )
 
@@ -91,6 +95,10 @@ async def _build_pinned_request(body: dict, provider_config: ProviderConfig, pat
 def _reject_redirect(response: httpx.Response) -> None:
     if 300 <= response.status_code < 400:
         raise SSRFError("Upstream redirect was not followed")
+
+
+def _is_text_part(item: object) -> bool:
+    return isinstance(item, dict) and item.get("type") == "text" and isinstance(item.get("text"), str)
 
 
 def _extract_text_from_messages(messages: list) -> str:
@@ -101,8 +109,8 @@ def _extract_text_from_messages(messages: list) -> str:
             parts.append(content)
         elif isinstance(content, list):
             for item in content:
-                if isinstance(item, dict) and item.get("type") == "text":
-                    parts.append(item.get("text", ""))
+                if _is_text_part(item):
+                    parts.append(item["text"])
     return "\n".join(parts)
 
 
@@ -110,7 +118,7 @@ def _estimate_tokens(text: str) -> int:
     return max(1, len(text) // 4)
 
 
-async def process_request(body: dict, provider_config: ProviderConfig, request_id: str, client_ip: Optional[str]):
+async def process_request(body: dict, provider_config: ProviderConfig, request_id: str, client_ip: str | None):
     messages = body.get("messages", [])
     text = _extract_text_from_messages(messages)
 
@@ -147,10 +155,10 @@ async def process_request(body: dict, provider_config: ProviderConfig, request_i
             elif isinstance(content, list):
                 new_content = []
                 for item in content:
-                    if isinstance(item, dict) and item.get("type") == "text":
-                        item_findings = detect_pii(item.get("text", ""))
+                    if _is_text_part(item):
+                        item_findings = detect_pii(item["text"])
                         new_item = dict(item)
-                        new_item["text"] = mask_text(item.get("text", ""), item_findings) if item_findings else item.get("text", "")
+                        new_item["text"] = mask_text(item["text"], item_findings) if item_findings else item["text"]
                         new_content.append(new_item)
                     else:
                         new_content.append(item)
@@ -187,7 +195,7 @@ async def stream_request(body: dict, provider_config: ProviderConfig, path: str 
     return response, response.aiter_bytes()
 
 
-def parse_sse_chunk(chunk: bytes) -> Optional[dict]:
+def parse_sse_chunk(chunk: bytes) -> dict | None:
     text = chunk.decode("utf-8", errors="replace").strip()
     if not text.startswith("data:"):
         return None

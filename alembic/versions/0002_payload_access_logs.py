@@ -3,9 +3,11 @@
 Revision ID: 0002_payload_access_logs
 Revises: 0001_initial
 """
-from alembic import op
+
 import sqlalchemy as sa
 from sqlalchemy.dialects import postgresql
+
+from alembic import op
 
 revision = "0002_payload_access_logs"
 down_revision = "0001_initial"
@@ -17,7 +19,9 @@ def upgrade() -> None:
     op.create_table(
         "payload_access_logs",
         sa.Column("id", postgresql.UUID(as_uuid=True), primary_key=True),
-        sa.Column("user_id", postgresql.UUID(as_uuid=True), sa.ForeignKey("users.id", ondelete="SET NULL"), nullable=True),
+        sa.Column(
+            "user_id", postgresql.UUID(as_uuid=True), sa.ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+        ),
         sa.Column("user_email", sa.String(255), nullable=False),
         sa.Column("project_id", postgresql.UUID(as_uuid=True), nullable=False),
         sa.Column("audit_log_id", postgresql.UUID(as_uuid=True), nullable=False),

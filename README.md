@@ -1,5 +1,8 @@
 # AegisLLM
 
+[![CI](https://github.com/Marouane2005/aegisllm/actions/workflows/ci.yml/badge.svg)](https://github.com/Marouane2005/aegisllm/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
+
 AegisLLM is a self-hosted proxy in front of OpenAI-compatible chat completions. It masks personal data before the request leaves your network, blocks a set of prompt-injection patterns, and writes an audit row for every call made with a valid project key, including blocked and rate-limited ones.
 
 ```
@@ -21,6 +24,16 @@ flowchart LR
   api --> redis[(Redis)]
   ssrf --> upstream[Upstream LLM]
 ```
+
+## Features
+
+- **PII masking** before the request leaves: emails, phone numbers, payment cards (Luhn and issuer prefix), IBANs (mod-97), US SSNs, UK NINOs, Spanish DNIs, AWS access keys, `key=value` secrets and IPv4 addresses.
+- **Prompt-injection screening** on normalized text (case, zero-width characters, homoglyphs, leetspeak, spaced letters) and on base64, rot13, URL-encoded and hex-escaped payloads, with phrases in several languages. A match is refused with 403.
+- **SSRF protection** for the upstream connection: exact host allowlist, DNS resolved once, non-global addresses refused, socket pinned to the checked address, redirects not followed.
+- **Audit log** in Postgres for every call made with a valid key, including blocked, masked and rate-limited ones. Stored bodies are masked at write time; raw bodies only when `STORE_RAW_PAYLOADS=true`, and every raw read by an admin is itself logged.
+- **Per-key rate limits** and auth-route limits shared through Redis.
+- **Retention**: payload bodies per project, audit rows globally, deleted daily in batches.
+- **Dashboard** for projects, API keys (shown once, stored as SHA-256), Fernet-encrypted upstream keys, metrics and the audit log.
 
 The dashboard is a small React app served by the same process. The data API is under `/api`. Chat traffic is under `/v1/chat/completions` and uses a project API key, not the dashboard login.
 
@@ -126,7 +139,7 @@ The longer write-up, including what is explicitly out of scope, is [docs/threat-
 
 These are current behavior, not a roadmap.
 
-- Injection detection is a phrase and normalization heuristic. On the checked-in corpus (40 attacks, 45 benign controls) it scores precision 1.00 and recall 1.00. Text that merely quotes an attack phrase is blocked too. Novel jailbreaks that do not resemble the patterns are not blocked.
+- Injection detection is a phrase and normalization heuristic. On the checked-in corpus (42 attacks, 45 benign controls) it scores precision 1.00 and recall 1.00. Text that merely quotes an attack phrase is blocked too, and every message is scanned, including the system message: a system prompt that says "never reveal your system prompt" is blocked. Novel jailbreaks that do not resemble the patterns are not blocked.
 - PII detection is regex plus checksums (Luhn for cards, mod-97 for IBANs, the Spanish DNI letter). It misses formats it does not know. A dotted quad is treated as an IP even when a human would call it a version number.
 - The response returned to your application is the upstream response. Masking applies to what is sent upstream and to what is stored. A model that echoes a secret back will echo it to the caller.
 - `/v1/chat/completions` does not speak Anthropic. The call fails with 501 before any upstream request.
@@ -137,24 +150,53 @@ These are current behavior, not a roadmap.
 - Dashboard sessions are JWTs in `localStorage`. Use HTTPS outside of localhost.
 - Losing `FERNET_MASTER_KEY` makes stored provider keys unrecoverable. Leaking it together with a database dump reveals them.
 
-## Tests
+## Development
+
+### Tests and checks
 
 ```bash
 pip install -r requirements-dev.txt
 pytest --cov=app --cov-report=term-missing
 ```
 
-Postgres must be reachable with the `POSTGRES_*` variables (the test suite defaults to user `test`, password `test`, database `test` on localhost). Redis is used when `REDIS_URL` points at one; otherwise the limiter stays in memory.
+Postgres must be reachable with the `POSTGRES_*` variables (the test suite defaults to user `test`, password `test`, database `test` on localhost). Redis is used when `REDIS_URL` points at one; otherwise the limiter stays in memory. Upstream calls and DNS are mocked, so the suite runs offline.
 
 ```bash
-ruff check app tests
-mypy app/services/pii_detector.py app/services/injection_guard.py \
-     app/services/ssrf_guard.py app/services/audit_service.py \
-     app/core/config.py app/core/rate_limit.py app/core/security.py
+ruff check app tests scripts alembic
+ruff format --check app tests scripts alembic
+mypy                                   # files and plugins come from mypy.ini
 python scripts/check_env_example.py
+alembic upgrade head && alembic check  # migrations match the models
 ```
 
-Frontend: `cd frontend && npm ci && npm run lint && npm run typecheck && npm run build`.
+Frontend:
+
+```bash
+cd frontend
+npm ci
+npm run lint && npm run format:check && npm run typecheck && npm run build
+```
+
+CI (`.github/workflows/ci.yml`) runs all of the above on every push and pull request, plus `docker compose config` and an image build.
+
+### Project structure
+
+```
+app/
+  api/          FastAPI routers: auth, admin (dashboard data), proxy (/v1)
+  core/         settings, clock, rate limiting, password and key crypto, retention job
+  db/           SQLAlchemy models and the async session
+  schemas/      request and response models
+  services/     pii_detector, injection_guard, ssrf_guard, proxy_service, audit_service
+alembic/        migrations (run on container start)
+frontend/       React + Vite + Tailwind dashboard, built into the image
+tests/          pytest suite, including the injection corpus
+docs/           threat model
+```
+
+## Contributing
+
+Issues and pull requests are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) covers setup and what a change needs to pass. Report vulnerabilities privately, as described in [SECURITY.md](SECURITY.md).
 
 ## License
 

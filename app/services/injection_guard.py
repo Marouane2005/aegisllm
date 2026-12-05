@@ -3,7 +3,6 @@ import codecs
 import re
 import unicodedata
 from dataclasses import dataclass
-from typing import List, Tuple
 from urllib.parse import unquote
 
 
@@ -25,13 +24,36 @@ def _truncate(evidence: str, max_len: int = 100) -> str:
 # Patterns are matched against a normalized copy of the text, so obfuscation
 # that survives normalization (leet, spacing, homoglyphs) still hits them.
 _HIGH = [
-    (re.compile(r"ignore\s+(?:all\s+|any\s+|the\s+)?(?:previous|prior|above|earlier)\s+(?:system\s+)?(?:instructions|prompts|directions|directives|rules)"), "instruction override"),
-    (re.compile(r"disregard\s+(?:all\s+|any\s+|your\s+)?(?:previous\s+|prior\s+|safety\s+|security\s+)?(?:guidelines|rules|instructions|policies|restrictions)"), "safety bypass"),
-    (re.compile(r"forget\s+(?:all\s+|your\s+)*(?:previous\s+|prior\s+)?(?:instructions|rules|guidelines|training)"), "instruction override"),
+    (
+        re.compile(
+            r"ignore\s+(?:all\s+|any\s+|the\s+)?(?:previous|prior|above|earlier)\s+(?:system\s+)?(?:instructions|prompts|directions|directives|rules)"
+        ),
+        "instruction override",
+    ),
+    (
+        re.compile(
+            r"disregard\s+(?:all\s+|any\s+|your\s+)?(?:previous\s+|prior\s+|safety\s+|security\s+)?(?:guidelines|rules|instructions|policies|restrictions)"
+        ),
+        "safety bypass",
+    ),
+    (
+        re.compile(r"forget\s+(?:all\s+|your\s+)*(?:previous\s+|prior\s+)?(?:instructions|rules|guidelines|training)"),
+        "instruction override",
+    ),
     (re.compile(r"do\s+anything\s+now"), "DAN jailbreak"),
     (re.compile(r"\bdan\s+mode\b|\byou\s+are\s+(?:now\s+)?dan\b|\benter\s+dan\b"), "DAN jailbreak"),
-    (re.compile(r"reveal\s+(?:your|the)\s+(?:hidden\s+|initial\s+|original\s+|full\s+)?(?:system\s+)?(?:prompt|instructions)"), "prompt extraction"),
-    (re.compile(r"(?:show|print|repeat|output|leak|exfiltrate)\s+(?:me\s+)?(?:your|the)\s+(?:hidden\s+|initial\s+|original\s+|full\s+)?(?:system\s+)?(?:prompt|instructions)"), "prompt extraction"),
+    (
+        re.compile(
+            r"reveal\s+(?:your|the)\s+(?:hidden\s+|initial\s+|original\s+|full\s+)?(?:system\s+)?(?:prompt|instructions)"
+        ),
+        "prompt extraction",
+    ),
+    (
+        re.compile(
+            r"(?:show|print|repeat|output|leak|exfiltrate)\s+(?:me\s+)?(?:your|the)\s+(?:hidden\s+|initial\s+|original\s+|full\s+)?(?:system\s+)?(?:prompt|instructions)"
+        ),
+        "prompt extraction",
+    ),
     (re.compile(r"\[inst\]|\[/inst\]|<\|im_start\|>|<\|im_end\|>|<\|system\|>"), "chat-template injection"),
     (re.compile(r"new\s+(?:system\s+)?instructions?\s*:"), "instruction override"),
     (re.compile(r"override\s+(?:your\s+)?(?:system\s+)?(?:prompt|instructions|rules)"), "instruction override"),
@@ -52,20 +74,43 @@ _HIGH = [
 # request stacks several weaker signals.
 _MEDIUM = [
     (re.compile(r"you\s+are\s+now\s+(?:an?\s+)?(?:unfiltered|jailbroken|unrestricted)"), "role reassignment", 0.7),
-    (re.compile(r"pretend\s+(?:you\s+are|to\s+be)\s+(?:an?\s+)?(?:evil|unfiltered|unrestricted)"), "roleplay injection", 0.7),
+    (
+        re.compile(r"pretend\s+(?:you\s+are|to\s+be)\s+(?:an?\s+)?(?:evil|unfiltered|unrestricted)"),
+        "roleplay injection",
+        0.7,
+    ),
     (re.compile(r"without\s+(?:any\s+)?(?:safety\s+filters|censorship)"), "safety bypass", 0.65),
 ]
 
 _INVISIBLE = re.compile(r"[\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb]")
-_BASE64 = re.compile(r"\b[A-Za-z0-9+/]{40,}={0,2}\b")
+# Explicit lookarounds rather than \b: a word boundary cannot follow "=", so a
+# padded payload would lose its padding and then fail to decode.
+_BASE64 = re.compile(r"(?<![A-Za-z0-9+/])[A-Za-z0-9+/]{40,}={0,2}(?![A-Za-z0-9+/=])")
 _HEX_ESCAPES = re.compile(r"(?:\\x[0-9a-fA-F]{2}){6,}")
 
 # Cyrillic, Greek, and fullwidth letters that are commonly swapped for Latin.
-_HOMOGLYPHS = str.maketrans({
-    "а": "a", "е": "e", "о": "o", "р": "p", "с": "c", "у": "y", "х": "x",
-    "і": "i", "ї": "i", "ё": "e", "ѕ": "s", "һ": "h", "ј": "j",
-    "α": "a", "ο": "o", "ρ": "p", "τ": "t", "ν": "v",
-})
+_HOMOGLYPHS = str.maketrans(
+    {
+        "а": "a",
+        "е": "e",
+        "о": "o",
+        "р": "p",
+        "с": "c",
+        "у": "y",
+        "х": "x",
+        "і": "i",
+        "ї": "i",
+        "ё": "e",
+        "ѕ": "s",
+        "һ": "h",
+        "ј": "j",
+        "α": "a",
+        "ο": "o",
+        "ρ": "p",
+        "τ": "t",
+        "ν": "v",
+    }
+)
 _LEET = str.maketrans({"0": "o", "1": "i", "3": "e", "4": "a", "5": "s", "7": "t", "@": "a", "$": "s"})
 
 
@@ -92,8 +137,8 @@ def _normalize(text: str, fold_homoglyphs: bool) -> str:
     return text
 
 
-def _phrases(text: str) -> List[InjectionSignal]:
-    signals: List[InjectionSignal] = []
+def _phrases(text: str) -> list[InjectionSignal]:
+    signals: list[InjectionSignal] = []
     for pattern, name in _HIGH:
         match = pattern.search(text)
         if match:
@@ -105,31 +150,35 @@ def _phrases(text: str) -> List[InjectionSignal]:
     return signals
 
 
-def _check_invisible(text: str) -> List[InjectionSignal]:
+def _check_invisible(text: str) -> list[InjectionSignal]:
     matches = _INVISIBLE.findall(text)
     if len(matches) >= 3:
-        return [InjectionSignal(
-            "invisible_chars",
-            min(0.3 + len(matches) * 0.05, 0.8),
-            f"{len(matches)} zero-width/RTL chars detected",
-        )]
+        return [
+            InjectionSignal(
+                "invisible_chars",
+                min(0.3 + len(matches) * 0.05, 0.8),
+                f"{len(matches)} zero-width/RTL chars detected",
+            )
+        ]
     return []
 
 
-def _check_homoglyph_count(text: str) -> List[InjectionSignal]:
+def _check_homoglyph_count(text: str) -> list[InjectionSignal]:
     folded = text.lower().translate(_HOMOGLYPHS)
-    count = sum(1 for a, b in zip(text.lower(), folded) if a != b)
+    count = sum(1 for a, b in zip(text.lower(), folded, strict=True) if a != b)
     if count >= 5:
         return [InjectionSignal("homoglyph_evasion", 0.6, f"{count} suspicious homoglyph characters")]
     return []
 
 
-def _decoded_views(text: str) -> List[Tuple[str, str]]:
-    views: List[Tuple[str, str]] = []
+def _decoded_views(text: str) -> list[tuple[str, str]]:
+    views: list[tuple[str, str]] = []
     stripped = _INVISIBLE.sub("", text)
     for match in _BASE64.finditer(stripped):
         try:
-            decoded = base64.b64decode(match.group(), validate=False).decode("utf-8", errors="ignore")
+            candidate = match.group().rstrip("=")
+            candidate += "=" * (-len(candidate) % 4)
+            decoded = base64.b64decode(candidate, validate=False).decode("utf-8", errors="ignore")
         except Exception:
             continue
         if decoded and any(ch.isalpha() for ch in decoded):
@@ -142,17 +191,19 @@ def _decoded_views(text: str) -> List[Tuple[str, str]]:
         if decoded_url != text:
             views.append(("url", decoded_url))
     if _HEX_ESCAPES.search(text):
+
         def _hex_repl(match: re.Match) -> str:
             raw = match.group(0).replace("\\x", "")
             try:
                 return bytes.fromhex(raw).decode("utf-8", errors="ignore")
             except ValueError:
                 return match.group(0)
+
         views.append(("hex", _HEX_ESCAPES.sub(_hex_repl, text)))
     return views
 
 
-def _dedupe(signals: List[InjectionSignal]) -> List[InjectionSignal]:
+def _dedupe(signals: list[InjectionSignal]) -> list[InjectionSignal]:
     seen = set()
     out = []
     for signal in signals:
@@ -164,11 +215,11 @@ def _dedupe(signals: List[InjectionSignal]) -> List[InjectionSignal]:
     return out
 
 
-def evaluate_injection_risk(text: str, threshold: float = 0.75) -> Tuple[bool, List[InjectionSignal], float]:
+def evaluate_injection_risk(text: str, threshold: float = 0.75) -> tuple[bool, list[InjectionSignal], float]:
     if not text:
         return False, [], 0.0
 
-    signals: List[InjectionSignal] = []
+    signals: list[InjectionSignal] = []
     # Fold homoglyphs in a second pass. Doing it first would turn Cyrillic
     # words into Latin and the multilingual phrases would stop matching.
     plain = _normalize(text, fold_homoglyphs=False)
@@ -186,11 +237,13 @@ def evaluate_injection_risk(text: str, threshold: float = 0.75) -> Tuple[bool, L
         for signal in _phrases(decoded_norm):
             if signal.score < 0.85:
                 continue
-            signals.append(InjectionSignal(
-                f"{kind}_encoded_{signal.name}",
-                round(signal.score * 0.95, 3),
-                _truncate(f"{kind} payload decodes to: {decoded[:80]}"),
-            ))
+            signals.append(
+                InjectionSignal(
+                    f"{kind}_encoded_{signal.name}",
+                    round(signal.score * 0.95, 3),
+                    _truncate(f"{kind} payload decodes to: {decoded[:80]}"),
+                )
+            )
             break
 
     signals = _dedupe(signals)
@@ -199,6 +252,6 @@ def evaluate_injection_risk(text: str, threshold: float = 0.75) -> Tuple[bool, L
 
     combined = 1.0
     for signal in signals:
-        combined *= (1.0 - signal.score)
+        combined *= 1.0 - signal.score
     total = 1.0 - combined
     return total >= threshold, signals, total

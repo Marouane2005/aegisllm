@@ -1,6 +1,7 @@
-import pytest
-from unittest.mock import MagicMock
 import json
+from unittest.mock import MagicMock
+
+import pytest
 
 
 @pytest.mark.asyncio
@@ -20,7 +21,9 @@ async def test_default_provider_is_the_earliest_active_one(client, project_with_
         seen["provider"] = provider_config.provider
         resp = MagicMock()
         resp.status_code = 200
-        resp.text = json.dumps({"choices": [{"message": {"content": "ok"}}], "usage": {"prompt_tokens": 1, "completion_tokens": 1}})
+        resp.text = json.dumps(
+            {"choices": [{"message": {"content": "ok"}}], "usage": {"prompt_tokens": 1, "completion_tokens": 1}}
+        )
         resp.json.return_value = json.loads(resp.text)
         return resp
 

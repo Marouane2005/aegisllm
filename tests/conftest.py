@@ -1,9 +1,10 @@
-import os
 import asyncio
+import os
+
 import pytest
 import pytest_asyncio
-from httpx import AsyncClient, ASGITransport
 from cryptography.fernet import Fernet
+from httpx import ASGITransport, AsyncClient
 
 os.environ.setdefault("POSTGRES_USER", "test")
 os.environ.setdefault("POSTGRES_PASSWORD", "test")
@@ -14,9 +15,9 @@ os.environ.setdefault("FERNET_MASTER_KEY", Fernet.generate_key().decode())
 os.environ.setdefault("ALLOWED_ORIGINS", "http://localhost")
 os.environ.setdefault("REDIS_URL", "memory://")
 
-from app.main import app
-from app.db.session import engine
 from app.db.base_class import Base
+from app.db.session import engine
+from app.main import app
 
 
 @pytest.fixture(scope="session")
@@ -29,6 +30,7 @@ def event_loop():
 @pytest_asyncio.fixture(scope="function")
 async def setup_db():
     from app.core.rate_limit import limiter
+
     limiter.reset()  # rate-limit counters must not leak between tests
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)

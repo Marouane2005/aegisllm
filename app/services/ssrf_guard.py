@@ -2,9 +2,10 @@ import asyncio
 import ipaddress
 import re
 import socket
+from collections.abc import Iterable
 from dataclasses import dataclass
-from typing import Iterable, List, Optional
 from urllib.parse import urlparse, urlunparse
+
 from app.core.config import get_settings
 
 
@@ -13,26 +14,26 @@ class SSRFError(Exception):
 
 
 _EXTRA_BLOCKED = [
-    ipaddress.ip_network("100.64.0.0/10"),      # CGNAT
-    ipaddress.ip_network("169.254.0.0/16"),     # link-local incl. 169.254.169.254 metadata
+    ipaddress.ip_network("100.64.0.0/10"),  # CGNAT
+    ipaddress.ip_network("169.254.0.0/16"),  # link-local incl. 169.254.169.254 metadata
     ipaddress.ip_network("fd00:ec2::254/128"),  # AWS IPv6 metadata
 ]
 
 
 @dataclass
 class ValidatedUpstream:
-    url: str            # original URL
-    host: str           # original hostname (for Host header / SNI)
-    pinned_ip: str      # the vetted IP we will connect to
-    pinned_url: str     # URL with hostname replaced by pinned_ip
+    url: str  # original URL
+    host: str  # original hostname (for Host header / SNI)
+    pinned_ip: str  # the vetted IP we will connect to
+    pinned_url: str  # URL with hostname replaced by pinned_ip
 
 
-def _private_overrides() -> List[ipaddress._BaseNetwork]:
+def _private_overrides() -> list[ipaddress._BaseNetwork]:
     raw = get_settings().UPSTREAM_PRIVATE_IP_ALLOWLIST
     return [ipaddress.ip_network(c.strip(), strict=False) for c in raw.split(",") if c.strip()]
 
 
-def _embedded_ipv4(ip: ipaddress.IPv6Address) -> Optional[ipaddress.IPv4Address]:
+def _embedded_ipv4(ip: ipaddress.IPv6Address) -> ipaddress.IPv4Address | None:
     """Pull an IPv4 address out of the common transition encodings."""
     if ip.ipv4_mapped is not None:
         return ip.ipv4_mapped
@@ -48,13 +49,20 @@ def _embedded_ipv4(ip: ipaddress.IPv6Address) -> Optional[ipaddress.IPv4Address]
 
 
 def _nonpublic(ip: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
-    if (ip.is_loopback or ip.is_private or ip.is_link_local or ip.is_multicast
-            or ip.is_unspecified or ip.is_reserved or not ip.is_global):
+    if (
+        ip.is_loopback
+        or ip.is_private
+        or ip.is_link_local
+        or ip.is_multicast
+        or ip.is_unspecified
+        or ip.is_reserved
+        or not ip.is_global
+    ):
         return True
     return any(ip.version == net.version and ip in net for net in _EXTRA_BLOCKED)
 
 
-def is_blocked_ip(ip_str: str, overrides: Optional[Iterable] = None) -> bool:
+def is_blocked_ip(ip_str: str, overrides: Iterable | None = None) -> bool:
     try:
         ip = ipaddress.ip_address(ip_str.split("%", 1)[0])
     except ValueError:
@@ -84,7 +92,7 @@ def _aton_part(part: str) -> int:
     raise ValueError(part)
 
 
-def parse_ip_literal(host: str) -> Optional[str]:
+def parse_ip_literal(host: str) -> str | None:
     """Canonicalize a hostname that is an IP, including the legacy inet_aton forms
     (decimal, hex, octal, and shortened dotted quads). Returns None for DNS names.
     """
@@ -143,13 +151,7 @@ def _check_scheme_and_allowlist(url: str):
     return parsed, host
 
 
-def validate_upstream_url(url: str) -> str:
-    """Static checks only (scheme + hostname allowlist). Kept for callers that don't connect."""
-    _check_scheme_and_allowlist(url)
-    return url
-
-
-async def _resolve(host: str, port: int) -> List[str]:
+async def _resolve(host: str, port: int) -> list[str]:
     loop = asyncio.get_running_loop()
     infos = await loop.getaddrinfo(host, port, type=socket.SOCK_STREAM)
     return list(dict.fromkeys(str(info[4][0]) for info in infos))
@@ -170,7 +172,7 @@ async def resolve_and_validate(url: str) -> ValidatedUpstream:
         try:
             ips = await _resolve(host, port)
         except OSError as e:
-            raise SSRFError(f"DNS resolution failed for {host}: {e}")
+            raise SSRFError(f"DNS resolution failed for {host}: {e}") from e
     if not ips:
         raise SSRFError(f"No addresses for {host}")
     for ip in ips:

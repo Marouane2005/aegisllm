@@ -1,6 +1,6 @@
 import re
 from dataclasses import dataclass
-from typing import List, Optional
+from typing import List
 
 
 @dataclass
@@ -206,9 +206,3 @@ def summarize_findings(findings: List[PIIFinding]) -> dict:
     for f in findings:
         counts[f.detector] = counts.get(f.detector, 0) + 1
     return counts
-
-
-def mask_payload_text(text: Optional[str]) -> Optional[str]:
-    if not text:
-        return text
-    return mask_text(text, detect_pii(text))

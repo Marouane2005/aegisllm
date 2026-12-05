@@ -143,12 +143,6 @@ def _check_scheme_and_allowlist(url: str):
     return parsed, host
 
 
-def validate_upstream_url(url: str) -> str:
-    """Static checks only (scheme + hostname allowlist). Kept for callers that don't connect."""
-    _check_scheme_and_allowlist(url)
-    return url
-
-
 async def _resolve(host: str, port: int) -> List[str]:
     loop = asyncio.get_running_loop()
     infos = await loop.getaddrinfo(host, port, type=socket.SOCK_STREAM)

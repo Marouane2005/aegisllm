@@ -1,5 +1,6 @@
-import pytest
 from unittest.mock import patch
+
+import pytest
 
 BODY = {"model": "claude-3-5-sonnet", "messages": [{"role": "user", "content": "hi"}]}
 

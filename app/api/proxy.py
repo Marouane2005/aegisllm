@@ -3,7 +3,7 @@ import json
 import logging
 import time
 import uuid
-from typing import Optional
+
 import httpx
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request
 from fastapi.responses import JSONResponse, StreamingResponse
@@ -11,16 +11,21 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
+from app.core.rate_limit import rate_limited_api_key
 from app.db.models import ApiKey, ProviderConfig
 from app.db.session import AsyncSessionLocal
+from app.services.audit_service import model_label, write_audit_record
 from app.services.proxy_service import (
-    PromptInjectionBlocked, process_request, forward_request, stream_request,
-    parse_sse_chunk, accumulate_stream_text, extract_token_usage,
+    PromptInjectionBlocked,
     _estimate_tokens,
+    accumulate_stream_text,
+    extract_token_usage,
+    forward_request,
+    parse_sse_chunk,
+    process_request,
+    stream_request,
 )
 from app.services.ssrf_guard import SSRFError
-from app.services.audit_service import model_label, write_audit_record
-from app.core.rate_limit import rate_limited_api_key
 
 logger = logging.getLogger(__name__)
 SUPPORTED_CHAT_COMPLETIONS_PROVIDERS = {"openai"}
@@ -29,7 +34,7 @@ router = APIRouter()
 settings = get_settings()
 
 
-async def _resolve_provider_config(db: AsyncSession, project_id: uuid.UUID, provider_hint: Optional[str]) -> ProviderConfig:
+async def _resolve_provider_config(db: AsyncSession, project_id: uuid.UUID, provider_hint: str | None) -> ProviderConfig:
     if provider_hint:
         result = await db.execute(
             select(ProviderConfig).where(
@@ -106,7 +111,7 @@ async def chat_completions(
     try:
         body = json.loads(body_bytes)
     except json.JSONDecodeError:
-        raise HTTPException(400, "Invalid JSON")
+        raise HTTPException(400, "Invalid JSON") from None
     if not isinstance(body, dict) or "messages" not in body:
         raise HTTPException(400, "Missing 'messages' field")
     messages = body["messages"]
@@ -160,12 +165,12 @@ async def chat_completions(
                 start_time, raw_request, masked_request, threat_summary, action_taken, client_ip,
             )
     except SSRFError as e:
-        raise HTTPException(502, f"Upstream request blocked: {e}")
+        raise HTTPException(502, f"Upstream request blocked: {e}") from e
     except httpx.TimeoutException:
-        raise HTTPException(504, "Upstream request timed out")
+        raise HTTPException(504, "Upstream request timed out") from None
     except httpx.HTTPError as e:
-        logger.exception(f"Upstream HTTP error: {e}")
-        raise HTTPException(502, "Upstream request failed")
+        logger.exception("Upstream HTTP error: %s", e)
+        raise HTTPException(502, "Upstream request failed") from e
 
 
 async def _handle_non_streaming(body, provider_config, background_tasks, api_key, request_id, model, start_time, raw_request, masked_request, threat_summary, action_taken, client_ip):
@@ -174,7 +179,7 @@ async def _handle_non_streaming(body, provider_config, background_tasks, api_key
     try:
         response_json = response.json()
     except json.JSONDecodeError:
-        raise HTTPException(502, "Upstream returned a non-JSON response")
+        raise HTTPException(502, "Upstream returned a non-JSON response") from None
     input_tokens, output_tokens = extract_token_usage(response_json)
     background_tasks.add_task(
         _audit_background,
@@ -217,7 +222,7 @@ async def _handle_streaming(body, provider_config, background_tasks, api_key, re
             async for chunk in byte_iterator:
                 buffer_size += len(chunk)
                 if buffer_size > max_buffer:
-                    logger.warning(f"Stream exceeded max buffer for {request_id}")
+                    logger.warning("Stream exceeded max buffer for %s", request_id)
                     break
                 pending, events = feed_sse_buffer(pending, chunk)
                 for parsed in events:

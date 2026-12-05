@@ -1,23 +1,31 @@
 import base64
 import json
-import uuid
-from datetime import datetime, timedelta, timezone
-from typing import Optional
 import logging
+import uuid
+from datetime import UTC, datetime, timedelta
+
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
-from sqlalchemy import select, func
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_current_user, is_admin
 from app.core.clock import utcnow_naive
-from app.core.security import generate_api_key, encrypt_secret
+from app.core.security import encrypt_secret, generate_api_key
+from app.db.models import ApiKey, AuditLog, AuditPayload, PayloadAccessLog, Project, ProviderConfig, User
 from app.db.session import get_db
-from app.db.models import User, Project, ApiKey, ProviderConfig, AuditLog, AuditPayload, PayloadAccessLog
 from app.schemas.admin import (
-    ProjectCreate, ProjectUpdate, ProjectResponse,
-    ApiKeyCreate, ApiKeyCreatedResponse, ApiKeyResponse,
-    ProviderConfigCreate, ProviderConfigUpdate, ProviderConfigResponse,
-    AuditLogResponse, AuditListResponse, MetricsResponse,
+    ApiKeyCreate,
+    ApiKeyCreatedResponse,
+    ApiKeyResponse,
+    AuditListResponse,
+    AuditLogResponse,
+    MetricsResponse,
+    ProjectCreate,
+    ProjectResponse,
+    ProjectUpdate,
+    ProviderConfigCreate,
+    ProviderConfigResponse,
+    ProviderConfigUpdate,
 )
 
 logger = logging.getLogger(__name__)
@@ -32,7 +40,7 @@ def encode_cursor(timestamp: datetime, log_id: uuid.UUID) -> str:
 def _naive_utc(dt: datetime) -> datetime:
     # audit_logs.timestamp is TIMESTAMP WITHOUT TIME ZONE holding UTC.
     if dt.tzinfo is not None:
-        return dt.astimezone(timezone.utc).replace(tzinfo=None)
+        return dt.astimezone(UTC).replace(tzinfo=None)
     return dt
 
 
@@ -41,7 +49,7 @@ def decode_cursor(cursor: str):
         data = json.loads(base64.urlsafe_b64decode(cursor.encode()).decode())
         return _naive_utc(datetime.fromisoformat(data["t"])), uuid.UUID(data["i"])
     except Exception:
-        raise HTTPException(status_code=400, detail="Invalid cursor")
+        raise HTTPException(status_code=400, detail="Invalid cursor") from None
 
 
 async def _owned_project(db: AsyncSession, project_id: uuid.UUID, user: User) -> Project:
@@ -174,13 +182,13 @@ async def list_audit_logs(
     project_id: uuid.UUID,
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
-    cursor: Optional[str] = Query(None),
+    cursor: str | None = Query(None),
     limit: int = Query(50, ge=1, le=200),
-    action_taken: Optional[str] = Query(None),
-    provider: Optional[str] = Query(None),
-    start_time: Optional[str] = Query(None),
-    end_time: Optional[str] = Query(None),
-    request_id: Optional[str] = Query(None),
+    action_taken: str | None = Query(None),
+    provider: str | None = Query(None),
+    start_time: str | None = Query(None),
+    end_time: str | None = Query(None),
+    request_id: str | None = Query(None),
 ):
     await _owned_project(db, project_id, current_user)
 
@@ -189,12 +197,12 @@ async def list_audit_logs(
         try:
             start_dt = _naive_utc(datetime.fromisoformat(start_time))
         except ValueError:
-            raise HTTPException(status_code=400, detail="Invalid start_time format")
+            raise HTTPException(status_code=400, detail="Invalid start_time format") from None
     if end_time:
         try:
             end_dt = _naive_utc(datetime.fromisoformat(end_time))
         except ValueError:
-            raise HTTPException(status_code=400, detail="Invalid end_time format")
+            raise HTTPException(status_code=400, detail="Invalid end_time format") from None
 
     conditions = [AuditLog.project_id == project_id]
     if action_taken:

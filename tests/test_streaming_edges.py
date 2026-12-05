@@ -146,7 +146,7 @@ async def test_stream_disconnect_still_writes_audit(client, project_with_key, pa
     task.cancel()
     try:
         await asyncio.wait_for(task, timeout=2)
-    except (asyncio.CancelledError, asyncio.TimeoutError):
+    except (TimeoutError, asyncio.CancelledError):
         pass
     if not task.done():
         raise AssertionError("request task ignored cancellation")

@@ -1,6 +1,6 @@
 import uuid
 from datetime import datetime
-from typing import Any, Optional
+from typing import Any
 
 from sqlalchemy import Boolean, DateTime, ForeignKey, Index, Integer, String, Text, text
 from sqlalchemy.dialects.postgresql import JSONB, UUID
@@ -54,7 +54,7 @@ class ProviderConfig(Base):
     )
     provider: Mapped[str] = mapped_column(String(50), nullable=False)
     encrypted_api_key: Mapped[str] = mapped_column(Text, nullable=False)
-    base_url: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    base_url: Mapped[str | None] = mapped_column(String(255), nullable=True)
     is_active: Mapped[bool] = _is_active()
     created_at: Mapped[datetime] = _created_at()
 
@@ -72,7 +72,7 @@ class ApiKey(Base):
     name: Mapped[str] = mapped_column(String(100), nullable=False)
     is_active: Mapped[bool] = _is_active()
     created_at: Mapped[datetime] = _created_at()
-    last_used_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    last_used_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 
 
 class AuditLog(Base):
@@ -93,7 +93,7 @@ class AuditLog(Base):
         JSONB, default=dict, server_default=text("'{}'::jsonb"), nullable=False
     )
     status_code: Mapped[int] = mapped_column(Integer, nullable=False)
-    client_ip: Mapped[Optional[str]] = mapped_column(String(45), nullable=True)
+    client_ip: Mapped[str | None] = mapped_column(String(45), nullable=True)
 
     __table_args__ = (Index("ix_audit_project_time", "project_id", "timestamp"),)
 
@@ -108,10 +108,10 @@ class AuditPayload(Base):
         nullable=False,
         index=True,
     )
-    raw_request: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
-    masked_request: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
-    raw_response: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
-    masked_response: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    raw_request: Mapped[str | None] = mapped_column(Text, nullable=True)
+    masked_request: Mapped[str | None] = mapped_column(Text, nullable=True)
+    raw_response: Mapped[str | None] = mapped_column(Text, nullable=True)
+    masked_response: Mapped[str | None] = mapped_column(Text, nullable=True)
 
 
 class PayloadAccessLog(Base):
@@ -119,11 +119,11 @@ class PayloadAccessLog(Base):
 
     __tablename__ = "payload_access_logs"
     id: Mapped[uuid.UUID] = _uuid_pk()
-    user_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+    user_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
     )
     user_email: Mapped[str] = mapped_column(String(255), nullable=False)
     project_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
     audit_log_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
-    client_ip: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
+    client_ip: Mapped[str | None] = mapped_column(String(64), nullable=True)
     accessed_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=utcnow_naive, index=True)

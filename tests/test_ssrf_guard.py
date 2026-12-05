@@ -1,5 +1,7 @@
-import pytest
 from unittest.mock import patch
+
+import pytest
+
 from app.services import ssrf_guard
 from app.services.ssrf_guard import SSRFError, is_blocked_ip, resolve_and_validate
 
@@ -46,9 +48,9 @@ async def test_any_internal_answer_blocks():
 async def test_rebinding_connection_is_pinned_to_vetted_ip():
     # First resolution is public, a later one would be loopback: the request must
     # still target the pinned public IP with the original Host header and SNI.
-    from app.services.proxy_service import _build_pinned_request
-    from app.db.models import ProviderConfig
     from app.core.security import encrypt_secret
+    from app.db.models import ProviderConfig
+    from app.services.proxy_service import _build_pinned_request
     cfg = ProviderConfig(provider="openai", encrypted_api_key=encrypt_secret("sk-x"), base_url=None)
     with patch.object(ssrf_guard, "_resolve", _fake_resolver([PUBLIC], ["127.0.0.1"])):
         req = await _build_pinned_request({"messages": []}, cfg, "v1/chat/completions")

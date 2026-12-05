@@ -1,7 +1,9 @@
 import hashlib
 import secrets
+
 from cryptography.fernet import Fernet
 from passlib.context import CryptContext
+
 from app.core.config import get_settings
 
 pwd_context = CryptContext(schemes=["argon2", "bcrypt"], deprecated="auto")

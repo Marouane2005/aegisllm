@@ -1,11 +1,13 @@
 import asyncio
 from logging.config import fileConfig
+
 from sqlalchemy import pool
 from sqlalchemy.ext.asyncio import create_async_engine
+
 from alembic import context
 from app.core.config import get_settings
-from app.db.base_class import Base
 from app.db import models  # noqa: F401
+from app.db.base_class import Base
 
 config = context.config
 if config.config_file_name is not None:

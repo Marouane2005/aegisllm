@@ -1,10 +1,10 @@
 import uuid
 from datetime import timedelta
-from app.core.clock import utcnow_naive
 
 import pytest
-from sqlalchemy import select, func
+from sqlalchemy import func, select
 
+from app.core.clock import utcnow_naive
 from app.core.config import get_settings
 from app.db.models import AuditLog, AuditPayload
 from app.db.session import AsyncSessionLocal
@@ -141,8 +141,8 @@ async def test_retention_does_not_touch_fresh_rows(client, project_with_key, mon
 
 @pytest.mark.asyncio
 async def test_request_id_header_matches_audit_row(client, project_with_key, monkeypatch):
-    from unittest.mock import MagicMock
     import json as _json
+    from unittest.mock import MagicMock
     _, api_key, _ = project_with_key
 
     async def fake_forward(body, provider_config, path="v1/chat/completions"):

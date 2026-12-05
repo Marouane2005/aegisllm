@@ -1,4 +1,5 @@
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
+
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from jose import jwt
 from sqlalchemy import select
@@ -7,9 +8,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import get_settings
 from app.core.rate_limit import limiter
 from app.core.security import hash_password, verify_password
-from app.db.session import get_db
 from app.db.models import User
-from app.schemas.admin import UserRegister, UserLogin, TokenResponse, UserResponse
+from app.db.session import get_db
+from app.schemas.admin import TokenResponse, UserLogin, UserRegister, UserResponse
 
 router = APIRouter()
 settings = get_settings()
@@ -47,7 +48,7 @@ async def login(request: Request, user_data: UserLogin, db: AsyncSession = Depen
     if not user.is_active:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="User account is disabled")
 
-    expire = datetime.now(timezone.utc) + timedelta(minutes=settings.JWT_EXPIRE_MINUTES)
+    expire = datetime.now(UTC) + timedelta(minutes=settings.JWT_EXPIRE_MINUTES)
     payload = {"sub": str(user.id), "exp": expire}
     token = jwt.encode(payload, settings.JWT_SECRET_KEY.get_secret_value(), algorithm=settings.JWT_ALGORITHM)
     return TokenResponse(access_token=token)

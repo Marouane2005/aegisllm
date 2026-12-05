@@ -1,6 +1,5 @@
 import re
 from dataclasses import dataclass
-from typing import List
 
 
 @dataclass
@@ -136,8 +135,8 @@ def _phone_ok(candidate: str) -> bool:
     return True
 
 
-def detect_pii(text: str) -> List[PIIFinding]:
-    findings: List[PIIFinding] = []
+def detect_pii(text: str) -> list[PIIFinding]:
+    findings: list[PIIFinding] = []
     seen_spans: set[tuple[int, int]] = set()
 
     def overlaps(start: int, end: int) -> bool:
@@ -192,7 +191,7 @@ def detect_pii(text: str) -> List[PIIFinding]:
     return findings
 
 
-def mask_text(text: str, findings: List[PIIFinding]) -> str:
+def mask_text(text: str, findings: list[PIIFinding]) -> str:
     if not findings:
         return text
     result = text
@@ -201,7 +200,7 @@ def mask_text(text: str, findings: List[PIIFinding]) -> str:
     return result
 
 
-def summarize_findings(findings: List[PIIFinding]) -> dict:
+def summarize_findings(findings: list[PIIFinding]) -> dict:
     counts: dict = {}
     for f in findings:
         counts[f.detector] = counts.get(f.detector, 0) + 1

@@ -1,6 +1,7 @@
-import pytest
-import httpx
 from unittest.mock import patch
+
+import httpx
+import pytest
 
 from app.core.config import get_settings
 from app.core.security import encrypt_secret

@@ -3,7 +3,6 @@ import logging
 import math
 import time
 import uuid
-from typing import cast
 
 from fastapi import Depends, HTTPException, Request
 from limits import parse
@@ -50,7 +49,7 @@ async def _audit_rate_limited(request: Request, api_key: ApiKey, limit: int, ret
         async with AsyncSessionLocal() as session:
             await write_audit_record(
                 db=session,
-                project_id=cast(uuid.UUID, api_key.project_id),
+                project_id=api_key.project_id,
                 request_id=str(uuid.uuid4()),
                 provider=provider,
                 model=await _requested_model(request),

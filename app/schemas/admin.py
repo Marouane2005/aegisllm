@@ -1,6 +1,7 @@
-from datetime import datetime, timezone
-from typing import Annotated, Optional, List
+from datetime import UTC, datetime
+from typing import Annotated
 from uuid import UUID
+
 from pydantic import AfterValidator, BaseModel, EmailStr, Field, SecretStr
 
 
@@ -8,8 +9,8 @@ def _as_utc(value: datetime) -> datetime:
     # DB columns are TIMESTAMP WITHOUT TIME ZONE holding UTC. Attach the zone so
     # the JSON says so ("...Z") and browsers don't read it as local time.
     if value.tzinfo is None:
-        return value.replace(tzinfo=timezone.utc)
-    return value.astimezone(timezone.utc)
+        return value.replace(tzinfo=UTC)
+    return value.astimezone(UTC)
 
 
 UTCDateTime = Annotated[datetime, AfterValidator(_as_utc)]
@@ -44,8 +45,8 @@ class ProjectCreate(BaseModel):
 
 
 class ProjectUpdate(BaseModel):
-    name: Optional[str] = Field(None, min_length=1, max_length=100)
-    retention_days: Optional[int] = Field(None, ge=1, le=365)
+    name: str | None = Field(None, min_length=1, max_length=100)
+    retention_days: int | None = Field(None, ge=1, le=365)
 
 
 class ProjectResponse(BaseModel):
@@ -74,26 +75,26 @@ class ApiKeyResponse(BaseModel):
     key_prefix: str
     is_active: bool
     created_at: UTCDateTime
-    last_used_at: Optional[UTCDateTime]
+    last_used_at: UTCDateTime | None
     model_config = {"from_attributes": True}
 
 
 class ProviderConfigCreate(BaseModel):
     provider: str = Field(..., pattern="^(openai|anthropic)$")
     api_key: SecretStr
-    base_url: Optional[str] = Field(None, max_length=255)
+    base_url: str | None = Field(None, max_length=255)
 
 
 class ProviderConfigUpdate(BaseModel):
-    api_key: Optional[SecretStr] = None
-    base_url: Optional[str] = Field(None, max_length=255)
-    is_active: Optional[bool] = None
+    api_key: SecretStr | None = None
+    base_url: str | None = Field(None, max_length=255)
+    is_active: bool | None = None
 
 
 class ProviderConfigResponse(BaseModel):
     id: UUID
     provider: str
-    base_url: Optional[str]
+    base_url: str | None
     is_active: bool
     created_at: UTCDateTime
     model_config = {"from_attributes": True}
@@ -111,13 +112,13 @@ class AuditLogResponse(BaseModel):
     action_taken: str
     threat_summary: dict
     status_code: int
-    client_ip: Optional[str]
+    client_ip: str | None
     model_config = {"from_attributes": True}
 
 
 class AuditListResponse(BaseModel):
-    items: List[AuditLogResponse]
-    next_cursor: Optional[str] = None
+    items: list[AuditLogResponse]
+    next_cursor: str | None = None
     total_count: int
 
 

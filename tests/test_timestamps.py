@@ -1,10 +1,12 @@
 import uuid
-from datetime import datetime, timedelta
-from app.core.clock import utcnow_naive
+from datetime import UTC, datetime, timedelta
+
 import pytest
-from sqlalchemy import select, func
-from app.db.session import AsyncSessionLocal
+from sqlalchemy import func, select
+
+from app.core.clock import utcnow_naive
 from app.db.models import AuditLog, AuditPayload
+from app.db.session import AsyncSessionLocal
 
 
 async def _insert_log(project_id, age: timedelta):
@@ -126,9 +128,10 @@ async def test_created_at_and_last_used_are_utc_aware(client, project_with_key):
 
 def test_utc_schema_normalizes_offsets():
     from datetime import timezone
+
     from app.schemas.admin import _as_utc
     naive = datetime(2026, 11, 9, 21, 47, 32)
-    assert _as_utc(naive) == naive.replace(tzinfo=timezone.utc)
+    assert _as_utc(naive) == naive.replace(tzinfo=UTC)
     plus_one = datetime(2026, 11, 9, 22, 47, 32, tzinfo=timezone(timedelta(hours=1)))
-    assert _as_utc(plus_one).tzinfo == timezone.utc
+    assert _as_utc(plus_one).tzinfo == UTC
     assert _as_utc(plus_one).hour == 21

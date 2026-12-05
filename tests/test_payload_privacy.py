@@ -1,9 +1,11 @@
 import uuid
+
 import pytest
 from sqlalchemy import select
+
 from app.core.config import get_settings
-from app.db.session import AsyncSessionLocal
 from app.db.models import AuditLog, AuditPayload, PayloadAccessLog
+from app.db.session import AsyncSessionLocal
 from app.services.audit_service import write_audit_record
 
 RAW_REQ = '{"messages":[{"role":"user","content":"mail me at alice@example.com"}]}'

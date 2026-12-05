@@ -1,8 +1,9 @@
-import uuid
 import json
+import uuid
 from unittest.mock import MagicMock
 
 import pytest
+
 from app.core.config import get_settings
 
 BODY = {"model": "gpt-4o-mini", "messages": [{"role": "user", "content": "hi"}]}
@@ -63,6 +64,7 @@ async def test_invalid_key_is_401_not_counted(client, setup_db, monkeypatch):
 
 async def _audit_rows(project_id):
     from sqlalchemy import select
+
     from app.db.models import AuditLog
     from app.db.session import AsyncSessionLocal
     async with AsyncSessionLocal() as s:
@@ -105,7 +107,8 @@ async def test_rate_limited_call_writes_audit_row(client, project_with_key, monk
 
 @pytest.mark.asyncio
 async def test_rate_limited_audit_does_not_store_body(client, project_with_key, monkeypatch, quiet_upstream):
-    from sqlalchemy import select, func
+    from sqlalchemy import func, select
+
     from app.db.models import AuditPayload
     from app.db.session import AsyncSessionLocal
     monkeypatch.setattr(get_settings(), "RATE_LIMIT_PER_MINUTE", 1)

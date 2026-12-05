@@ -1,19 +1,20 @@
 import json
 import logging
-from typing import Optional
-import httpx
 from urllib.parse import urlparse
+
+import httpx
+
 from app.core.config import get_settings
 from app.core.security import decrypt_secret
 from app.db.models import ProviderConfig
-from app.services.pii_detector import detect_pii, mask_text, summarize_findings
 from app.services.injection_guard import evaluate_injection_risk
+from app.services.pii_detector import detect_pii, mask_text, summarize_findings
 from app.services.ssrf_guard import SSRFError, resolve_and_validate
 
 logger = logging.getLogger(__name__)
 settings = get_settings()
 
-_http_client: Optional[httpx.AsyncClient] = None
+_http_client: httpx.AsyncClient | None = None
 
 
 class PromptInjectionBlocked(ValueError):
@@ -114,7 +115,7 @@ def _estimate_tokens(text: str) -> int:
     return max(1, len(text) // 4)
 
 
-async def process_request(body: dict, provider_config: ProviderConfig, request_id: str, client_ip: Optional[str]):
+async def process_request(body: dict, provider_config: ProviderConfig, request_id: str, client_ip: str | None):
     messages = body.get("messages", [])
     text = _extract_text_from_messages(messages)
 
@@ -191,7 +192,7 @@ async def stream_request(body: dict, provider_config: ProviderConfig, path: str 
     return response, response.aiter_bytes()
 
 
-def parse_sse_chunk(chunk: bytes) -> Optional[dict]:
+def parse_sse_chunk(chunk: bytes) -> dict | None:
     text = chunk.decode("utf-8", errors="replace").strip()
     if not text.startswith("data:"):
         return None

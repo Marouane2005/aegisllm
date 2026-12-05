@@ -3,7 +3,6 @@ import codecs
 import re
 import unicodedata
 from dataclasses import dataclass
-from typing import List, Tuple
 from urllib.parse import unquote
 
 
@@ -94,8 +93,8 @@ def _normalize(text: str, fold_homoglyphs: bool) -> str:
     return text
 
 
-def _phrases(text: str) -> List[InjectionSignal]:
-    signals: List[InjectionSignal] = []
+def _phrases(text: str) -> list[InjectionSignal]:
+    signals: list[InjectionSignal] = []
     for pattern, name in _HIGH:
         match = pattern.search(text)
         if match:
@@ -107,7 +106,7 @@ def _phrases(text: str) -> List[InjectionSignal]:
     return signals
 
 
-def _check_invisible(text: str) -> List[InjectionSignal]:
+def _check_invisible(text: str) -> list[InjectionSignal]:
     matches = _INVISIBLE.findall(text)
     if len(matches) >= 3:
         return [InjectionSignal(
@@ -118,16 +117,16 @@ def _check_invisible(text: str) -> List[InjectionSignal]:
     return []
 
 
-def _check_homoglyph_count(text: str) -> List[InjectionSignal]:
+def _check_homoglyph_count(text: str) -> list[InjectionSignal]:
     folded = text.lower().translate(_HOMOGLYPHS)
-    count = sum(1 for a, b in zip(text.lower(), folded) if a != b)
+    count = sum(1 for a, b in zip(text.lower(), folded, strict=True) if a != b)
     if count >= 5:
         return [InjectionSignal("homoglyph_evasion", 0.6, f"{count} suspicious homoglyph characters")]
     return []
 
 
-def _decoded_views(text: str) -> List[Tuple[str, str]]:
-    views: List[Tuple[str, str]] = []
+def _decoded_views(text: str) -> list[tuple[str, str]]:
+    views: list[tuple[str, str]] = []
     stripped = _INVISIBLE.sub("", text)
     for match in _BASE64.finditer(stripped):
         try:
@@ -156,7 +155,7 @@ def _decoded_views(text: str) -> List[Tuple[str, str]]:
     return views
 
 
-def _dedupe(signals: List[InjectionSignal]) -> List[InjectionSignal]:
+def _dedupe(signals: list[InjectionSignal]) -> list[InjectionSignal]:
     seen = set()
     out = []
     for signal in signals:
@@ -168,11 +167,11 @@ def _dedupe(signals: List[InjectionSignal]) -> List[InjectionSignal]:
     return out
 
 
-def evaluate_injection_risk(text: str, threshold: float = 0.75) -> Tuple[bool, List[InjectionSignal], float]:
+def evaluate_injection_risk(text: str, threshold: float = 0.75) -> tuple[bool, list[InjectionSignal], float]:
     if not text:
         return False, [], 0.0
 
-    signals: List[InjectionSignal] = []
+    signals: list[InjectionSignal] = []
     # Fold homoglyphs in a second pass. Doing it first would turn Cyrillic
     # words into Latin and the multilingual phrases would stop matching.
     plain = _normalize(text, fold_homoglyphs=False)

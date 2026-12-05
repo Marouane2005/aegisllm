@@ -1,8 +1,10 @@
 import json
 import logging
 import uuid
-from typing import Any, Optional
+from typing import Any
+
 from sqlalchemy.ext.asyncio import AsyncSession
+
 from app.core.clock import utcnow_naive
 from app.core.config import get_settings
 from app.db.models import AuditLog, AuditPayload
@@ -27,7 +29,7 @@ def _mask_text(text: str) -> str:
     return mask_text(text, detect_pii(text))
 
 
-def mask_payload(text: Optional[str]) -> Optional[str]:
+def mask_payload(text: str | None) -> str | None:
     """Mask PII in a stored request or response body.
 
     JSON bodies are masked value by value. Running the detectors over the
@@ -69,11 +71,11 @@ async def write_audit_record(
     action_taken: str,
     threat_summary: dict,
     status_code: int,
-    client_ip: Optional[str],
-    raw_request: Optional[str] = None,
-    masked_request: Optional[str] = None,
-    raw_response: Optional[str] = None,
-    masked_response: Optional[str] = None,
+    client_ip: str | None,
+    raw_request: str | None = None,
+    masked_request: str | None = None,
+    raw_response: str | None = None,
+    masked_response: str | None = None,
 ) -> None:
     # Always derive the masked copy from the original body when we have it.
     # A caller-supplied "masked" string is not trusted: it may still contain PII.

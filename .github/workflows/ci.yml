@@ -4,6 +4,13 @@ on:
   push:
   pull_request:
 
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   backend:
     runs-on: ubuntu-latest
@@ -49,13 +56,24 @@ jobs:
       - name: Install
         run: pip install -r requirements-dev.txt
       - name: Lint
-        run: ruff check app tests scripts
+        run: ruff check app tests scripts alembic
+      - name: Format
+        run: ruff format --check app tests scripts alembic
       - name: Type check
-        # SQLAlchemy's classic Column() mappings are too loose to typecheck
-        # usefully. The modules below are the ones that stay precise.
-        run: mypy app/services/pii_detector.py app/services/injection_guard.py app/services/ssrf_guard.py app/services/audit_service.py app/core/config.py app/core/rate_limit.py app/core/security.py
+        run: mypy
       - name: Env example covers every setting
         run: python scripts/check_env_example.py
+      - name: Migrations upgrade, match the models, and downgrade
+        env:
+          POSTGRES_DB: migrations
+          PGPASSWORD: test
+          # Settings require a value; migrations never decrypt anything.
+          FERNET_MASTER_KEY: unused-by-migrations
+        run: |
+          psql -h localhost -U test -d test -c "CREATE DATABASE migrations"
+          alembic upgrade head
+          alembic check
+          alembic downgrade base
       - name: Tests
         run: pytest --cov=app --cov-report=term-missing --cov-fail-under=70
 
@@ -73,6 +91,7 @@ jobs:
           cache-dependency-path: frontend/package-lock.json
       - run: npm ci
       - run: npm run lint
+      - run: npm run format:check
       - run: npm run typecheck
       - run: npm run build
 
@@ -80,5 +99,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Compose config
-        run: cp .env.example .env && docker compose build
+      - name: Compose config is valid
+        run: cp .env.example .env && docker compose config -q
+      - name: Build the image
+        run: docker compose build app

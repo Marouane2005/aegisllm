@@ -1,6 +1,7 @@
+import json
 import logging
 import uuid
-from typing import Optional
+from typing import Any, Optional
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.clock import utcnow_naive
 from app.core.config import get_settings
@@ -10,16 +11,45 @@ from app.services.pii_detector import detect_pii, mask_text
 logger = logging.getLogger(__name__)
 
 
-def mask_payload(text: Optional[str]) -> Optional[str]:
-    if not text:
-        return text
+# audit_logs.model is VARCHAR(100). A longer or non-string value would make the
+# insert fail, and the row for a call that was already forwarded would be lost.
+MODEL_COLUMN_LENGTH = 100
+
+
+def model_label(value: Any) -> str:
+    """Normalize the client-supplied model name to something the column accepts."""
+    if not isinstance(value, str) or not value.strip():
+        return "unknown"
+    return value[:MODEL_COLUMN_LENGTH]
+
+
+def _mask_text(text: str) -> str:
     return mask_text(text, detect_pii(text))
 
 
-def _scrub(value):
-    """Mask PII that leaked into nested audit metadata (evidence snippets)."""
+def mask_payload(text: Optional[str]) -> Optional[str]:
+    """Mask PII in a stored request or response body.
+
+    JSON bodies are masked value by value. Running the detectors over the
+    serialized string would miss values that follow an escape sequence: in
+    ``"line\\n415-555-2671"`` the phone number is preceded by the letter ``n``,
+    which defeats the word-boundary checks.
+    """
+    if not text:
+        return text
+    try:
+        parsed = json.loads(text)
+    except ValueError:
+        return _mask_text(text)
+    if isinstance(parsed, (dict, list)):
+        return json.dumps(_scrub(parsed))
+    return _mask_text(text)
+
+
+def _scrub(value: Any) -> Any:
+    """Mask PII in every string inside a JSON-like structure."""
     if isinstance(value, str):
-        return mask_payload(value)
+        return _mask_text(value)
     if isinstance(value, dict):
         return {key: _scrub(item) for key, item in value.items()}
     if isinstance(value, list):
@@ -59,7 +89,7 @@ async def write_audit_record(
             project_id=project_id,
             request_id=request_id,
             provider=provider,
-            model=model,
+            model=model_label(model),
             latency_ms=latency_ms,
             input_tokens=input_tokens,
             output_tokens=output_tokens,
@@ -85,5 +115,5 @@ async def write_audit_record(
         await db.commit()
     except Exception as e:
         await db.rollback()
-        logger.exception(f"Failed to write audit record {request_id}: {e}")
+        logger.exception("Failed to write audit record %s: %s", request_id, e)
         raise

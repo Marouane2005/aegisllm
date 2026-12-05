@@ -19,7 +19,7 @@ from app.services.proxy_service import (
     _estimate_tokens,
 )
 from app.services.ssrf_guard import SSRFError
-from app.services.audit_service import write_audit_record
+from app.services.audit_service import model_label, write_audit_record
 from app.core.rate_limit import rate_limited_api_key
 
 logger = logging.getLogger(__name__)
@@ -109,6 +109,9 @@ async def chat_completions(
         raise HTTPException(400, "Invalid JSON")
     if not isinstance(body, dict) or "messages" not in body:
         raise HTTPException(400, "Missing 'messages' field")
+    messages = body["messages"]
+    if not isinstance(messages, list) or not all(isinstance(m, dict) for m in messages):
+        raise HTTPException(400, "'messages' must be a list of objects")
 
     async with AsyncSessionLocal() as db:
         provider_config = await _resolve_provider_config(db, api_key.project_id, provider_hint)
@@ -122,7 +125,7 @@ async def chat_completions(
         }})
 
     client_ip = request.client.host if request.client else None
-    model = body.get("model", "unknown")
+    model = model_label(body.get("model"))
     is_stream = body.get("stream", False)
     raw_request = json.dumps(body)
 

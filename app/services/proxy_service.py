@@ -93,6 +93,10 @@ def _reject_redirect(response: httpx.Response) -> None:
         raise SSRFError("Upstream redirect was not followed")
 
 
+def _is_text_part(item: object) -> bool:
+    return isinstance(item, dict) and item.get("type") == "text" and isinstance(item.get("text"), str)
+
+
 def _extract_text_from_messages(messages: list) -> str:
     parts = []
     for msg in messages:
@@ -101,8 +105,8 @@ def _extract_text_from_messages(messages: list) -> str:
             parts.append(content)
         elif isinstance(content, list):
             for item in content:
-                if isinstance(item, dict) and item.get("type") == "text":
-                    parts.append(item.get("text", ""))
+                if _is_text_part(item):
+                    parts.append(item["text"])
     return "\n".join(parts)
 
 
@@ -147,10 +151,10 @@ async def process_request(body: dict, provider_config: ProviderConfig, request_i
             elif isinstance(content, list):
                 new_content = []
                 for item in content:
-                    if isinstance(item, dict) and item.get("type") == "text":
-                        item_findings = detect_pii(item.get("text", ""))
+                    if _is_text_part(item):
+                        item_findings = detect_pii(item["text"])
                         new_item = dict(item)
-                        new_item["text"] = mask_text(item.get("text", ""), item_findings) if item_findings else item.get("text", "")
+                        new_item["text"] = mask_text(item["text"], item_findings) if item_findings else item["text"]
                         new_content.append(new_item)
                     else:
                         new_content.append(item)

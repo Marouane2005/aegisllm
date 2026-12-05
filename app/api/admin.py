@@ -63,8 +63,11 @@ async def _owned_project(db: AsyncSession, project_id: uuid.UUID, user: User) ->
 
 # ---------- Projects ----------
 
+
 @router.post("/projects", response_model=ProjectResponse, status_code=status.HTTP_201_CREATED)
-async def create_project(data: ProjectCreate, current_user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+async def create_project(
+    data: ProjectCreate, current_user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)
+):
     project = Project(owner_id=current_user.id, name=data.name, retention_days=data.retention_days)
     db.add(project)
     await db.commit()
@@ -74,18 +77,27 @@ async def create_project(data: ProjectCreate, current_user: User = Depends(get_c
 
 @router.get("/projects", response_model=list[ProjectResponse])
 async def list_projects(current_user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
-    result = await db.execute(select(Project).where(Project.owner_id == current_user.id).order_by(Project.created_at.desc()))
+    result = await db.execute(
+        select(Project).where(Project.owner_id == current_user.id).order_by(Project.created_at.desc())
+    )
     return result.scalars().all()
 
 
 @router.get("/projects/{project_id}", response_model=ProjectResponse)
-async def get_project(project_id: uuid.UUID, current_user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+async def get_project(
+    project_id: uuid.UUID, current_user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)
+):
     project = await _owned_project(db, project_id, current_user)
     return project
 
 
 @router.patch("/projects/{project_id}", response_model=ProjectResponse)
-async def update_project(project_id: uuid.UUID, data: ProjectUpdate, current_user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+async def update_project(
+    project_id: uuid.UUID,
+    data: ProjectUpdate,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
     project = await _owned_project(db, project_id, current_user)
     if data.name is not None:
         project.name = data.name
@@ -97,7 +109,9 @@ async def update_project(project_id: uuid.UUID, data: ProjectUpdate, current_use
 
 
 @router.delete("/projects/{project_id}", status_code=status.HTTP_204_NO_CONTENT)
-async def delete_project(project_id: uuid.UUID, current_user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+async def delete_project(
+    project_id: uuid.UUID, current_user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)
+):
     project = await _owned_project(db, project_id, current_user)
     await db.delete(project)
     await db.commit()
@@ -105,26 +119,43 @@ async def delete_project(project_id: uuid.UUID, current_user: User = Depends(get
 
 # ---------- API Keys ----------
 
-@router.post("/projects/{project_id}/api-keys", response_model=ApiKeyCreatedResponse, status_code=status.HTTP_201_CREATED)
-async def create_api_key(project_id: uuid.UUID, data: ApiKeyCreate, current_user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+
+@router.post(
+    "/projects/{project_id}/api-keys", response_model=ApiKeyCreatedResponse, status_code=status.HTTP_201_CREATED
+)
+async def create_api_key(
+    project_id: uuid.UUID,
+    data: ApiKeyCreate,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
     await _owned_project(db, project_id, current_user)
     raw_key, prefix, key_hash = generate_api_key()
     api_key = ApiKey(project_id=project_id, name=data.name, key_hash=key_hash, key_prefix=prefix)
     db.add(api_key)
     await db.commit()
     await db.refresh(api_key)
-    return ApiKeyCreatedResponse(id=api_key.id, name=api_key.name, key=raw_key, key_prefix=api_key.key_prefix, created_at=api_key.created_at)
+    return ApiKeyCreatedResponse(
+        id=api_key.id, name=api_key.name, key=raw_key, key_prefix=api_key.key_prefix, created_at=api_key.created_at
+    )
 
 
 @router.get("/projects/{project_id}/api-keys", response_model=list[ApiKeyResponse])
-async def list_api_keys(project_id: uuid.UUID, current_user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+async def list_api_keys(
+    project_id: uuid.UUID, current_user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)
+):
     await _owned_project(db, project_id, current_user)
     result = await db.execute(select(ApiKey).where(ApiKey.project_id == project_id).order_by(ApiKey.created_at.desc()))
     return result.scalars().all()
 
 
 @router.delete("/projects/{project_id}/api-keys/{key_id}", status_code=status.HTTP_204_NO_CONTENT)
-async def revoke_api_key(project_id: uuid.UUID, key_id: uuid.UUID, current_user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+async def revoke_api_key(
+    project_id: uuid.UUID,
+    key_id: uuid.UUID,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
     await _owned_project(db, project_id, current_user)
     result = await db.execute(select(ApiKey).where(ApiKey.id == key_id, ApiKey.project_id == project_id))
     api_key = result.scalar_one_or_none()
@@ -136,14 +167,26 @@ async def revoke_api_key(project_id: uuid.UUID, key_id: uuid.UUID, current_user:
 
 # ---------- Provider Configs ----------
 
-@router.post("/projects/{project_id}/providers", response_model=ProviderConfigResponse, status_code=status.HTTP_201_CREATED)
-async def create_provider_config(project_id: uuid.UUID, data: ProviderConfigCreate, current_user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+
+@router.post(
+    "/projects/{project_id}/providers", response_model=ProviderConfigResponse, status_code=status.HTTP_201_CREATED
+)
+async def create_provider_config(
+    project_id: uuid.UUID,
+    data: ProviderConfigCreate,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
     await _owned_project(db, project_id, current_user)
-    result = await db.execute(select(ProviderConfig).where(ProviderConfig.project_id == project_id, ProviderConfig.provider == data.provider))
+    result = await db.execute(
+        select(ProviderConfig).where(ProviderConfig.project_id == project_id, ProviderConfig.provider == data.provider)
+    )
     if result.scalar_one_or_none():
         raise HTTPException(status_code=400, detail=f"Provider '{data.provider}' already configured")
     encrypted_key = encrypt_secret(data.api_key.get_secret_value())
-    config = ProviderConfig(project_id=project_id, provider=data.provider, encrypted_api_key=encrypted_key, base_url=data.base_url)
+    config = ProviderConfig(
+        project_id=project_id, provider=data.provider, encrypted_api_key=encrypted_key, base_url=data.base_url
+    )
     db.add(config)
     await db.commit()
     await db.refresh(config)
@@ -151,16 +194,26 @@ async def create_provider_config(project_id: uuid.UUID, data: ProviderConfigCrea
 
 
 @router.get("/projects/{project_id}/providers", response_model=list[ProviderConfigResponse])
-async def list_provider_configs(project_id: uuid.UUID, current_user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+async def list_provider_configs(
+    project_id: uuid.UUID, current_user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)
+):
     await _owned_project(db, project_id, current_user)
     result = await db.execute(select(ProviderConfig).where(ProviderConfig.project_id == project_id))
     return result.scalars().all()
 
 
 @router.patch("/projects/{project_id}/providers/{config_id}", response_model=ProviderConfigResponse)
-async def update_provider_config(project_id: uuid.UUID, config_id: uuid.UUID, data: ProviderConfigUpdate, current_user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+async def update_provider_config(
+    project_id: uuid.UUID,
+    config_id: uuid.UUID,
+    data: ProviderConfigUpdate,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
     await _owned_project(db, project_id, current_user)
-    result = await db.execute(select(ProviderConfig).where(ProviderConfig.id == config_id, ProviderConfig.project_id == project_id))
+    result = await db.execute(
+        select(ProviderConfig).where(ProviderConfig.id == config_id, ProviderConfig.project_id == project_id)
+    )
     config = result.scalar_one_or_none()
     if not config:
         raise HTTPException(status_code=404, detail="Provider config not found")
@@ -176,6 +229,7 @@ async def update_provider_config(project_id: uuid.UUID, config_id: uuid.UUID, da
 
 
 # ---------- Audit Logs ----------
+
 
 @router.get("/projects/{project_id}/audit-logs", response_model=AuditListResponse)
 async def list_audit_logs(
@@ -223,8 +277,7 @@ async def list_audit_logs(
     if cursor:
         cursor_ts, cursor_id = decode_cursor(cursor)
         conditions.append(
-            (AuditLog.timestamp < cursor_ts) |
-            ((AuditLog.timestamp == cursor_ts) & (AuditLog.id < cursor_id))
+            (AuditLog.timestamp < cursor_ts) | ((AuditLog.timestamp == cursor_ts) & (AuditLog.id < cursor_id))
         )
 
     query = select(AuditLog).where(*conditions).order_by(AuditLog.timestamp.desc(), AuditLog.id.desc()).limit(limit)
@@ -264,10 +317,15 @@ async def get_audit_payload(
         "masked_response": payload.masked_response,
     }
     if include_raw:
-        db.add(PayloadAccessLog(
-            user_id=current_user.id, user_email=current_user.email, project_id=project_id,
-            audit_log_id=log_id, client_ip=request.client.host if request.client else None,
-        ))
+        db.add(
+            PayloadAccessLog(
+                user_id=current_user.id,
+                user_email=current_user.email,
+                project_id=project_id,
+                audit_log_id=log_id,
+                client_ip=request.client.host if request.client else None,
+            )
+        )
         await db.commit()
         logger.warning("raw payload access user=%s log=%s", current_user.email, log_id)
         response_data["raw_request"] = payload.raw_request
@@ -276,6 +334,7 @@ async def get_audit_payload(
 
 
 # ---------- Metrics ----------
+
 
 @router.get("/projects/{project_id}/metrics", response_model=MetricsResponse)
 async def get_metrics(
@@ -292,10 +351,14 @@ async def get_metrics(
     total_result = await db.execute(select(func.count(AuditLog.id)).where(*base_where))
     total_requests = total_result.scalar() or 0
 
-    blocked_result = await db.execute(select(func.count(AuditLog.id)).where(*base_where, AuditLog.action_taken == "blocked"))
+    blocked_result = await db.execute(
+        select(func.count(AuditLog.id)).where(*base_where, AuditLog.action_taken == "blocked")
+    )
     blocked_requests = blocked_result.scalar() or 0
 
-    masked_result = await db.execute(select(func.count(AuditLog.id)).where(*base_where, AuditLog.action_taken == "masked"))
+    masked_result = await db.execute(
+        select(func.count(AuditLog.id)).where(*base_where, AuditLog.action_taken == "masked")
+    )
     masked_requests = masked_result.scalar() or 0
 
     rate_limited_result = await db.execute(
@@ -307,13 +370,16 @@ async def get_metrics(
 
     # Rate-limited calls never reach the upstream, so their 0 ms would skew latency.
     latency_result = await db.execute(
-        select(func.avg(AuditLog.latency_ms), func.percentile_cont(0.95).within_group(AuditLog.latency_ms))
-        .where(*base_where, AuditLog.action_taken != "rate_limited")
+        select(func.avg(AuditLog.latency_ms), func.percentile_cont(0.95).within_group(AuditLog.latency_ms)).where(
+            *base_where, AuditLog.action_taken != "rate_limited"
+        )
     )
     avg_latency, p95_latency = latency_result.one()
 
     token_result = await db.execute(
-        select(func.coalesce(func.sum(AuditLog.input_tokens), 0), func.coalesce(func.sum(AuditLog.output_tokens), 0)).where(*base_where)
+        select(
+            func.coalesce(func.sum(AuditLog.input_tokens), 0), func.coalesce(func.sum(AuditLog.output_tokens), 0)
+        ).where(*base_where)
     )
     total_input_tokens, total_output_tokens = token_result.one()
 

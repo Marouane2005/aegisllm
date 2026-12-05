@@ -5,6 +5,7 @@ request that contains one of those phrases is blocked even when the surrounding
 text is educational, and that false-positive class is called out in the threat
 model rather than scored as a success.
 """
+
 import base64
 import codecs
 

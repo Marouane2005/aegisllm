@@ -16,9 +16,20 @@ async def _write(project_id):
     rid = f"req-{uuid.uuid4()}"
     async with AsyncSessionLocal() as db:
         await write_audit_record(
-            db=db, project_id=uuid.UUID(project_id), request_id=rid, provider="openai", model="m",
-            latency_ms=1, input_tokens=1, output_tokens=1, action_taken="allowed", threat_summary={},
-            status_code=200, client_ip=None, raw_request=RAW_REQ, raw_response=RAW_RESP,
+            db=db,
+            project_id=uuid.UUID(project_id),
+            request_id=rid,
+            provider="openai",
+            model="m",
+            latency_ms=1,
+            input_tokens=1,
+            output_tokens=1,
+            action_taken="allowed",
+            threat_summary={},
+            status_code=200,
+            client_ip=None,
+            raw_request=RAW_REQ,
+            raw_response=RAW_RESP,
         )
     async with AsyncSessionLocal() as db:
         log = (await db.execute(select(AuditLog).where(AuditLog.request_id == rid))).scalar_one()
@@ -34,7 +45,6 @@ async def test_raw_not_stored_by_default_and_masked_at_write(project_with_key):
     assert p.raw_request is None and p.raw_response is None
     assert "alice@example.com" not in p.masked_request
     assert "bob@example.org" not in p.masked_response
-
 
 
 @pytest.mark.asyncio
@@ -65,5 +75,7 @@ async def test_include_raw_admin_only_and_audited(client, project_with_key, admi
     assert r.status_code == 200 and "raw_request" in r.json()
     await client.get(url, params={"include_raw": "true"}, headers=h)
     async with AsyncSessionLocal() as db:
-        rows = (await db.execute(select(PayloadAccessLog).where(PayloadAccessLog.audit_log_id == log.id))).scalars().all()
+        rows = (
+            (await db.execute(select(PayloadAccessLog).where(PayloadAccessLog.audit_log_id == log.id))).scalars().all()
+        )
     assert len(rows) == 2 and rows[0].user_email == email

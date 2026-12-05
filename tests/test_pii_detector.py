@@ -3,10 +3,17 @@ import pytest
 from app.services.pii_detector import detect_pii, mask_text
 
 
-@pytest.mark.parametrize("card", [
-    "4111111111111111", "4111 1111 1111 1111", "4111-1111-1111-1111",
-    "5555 5555 5555 4444", "3782 822463 10005", "6011111111111117",
-])
+@pytest.mark.parametrize(
+    "card",
+    [
+        "4111111111111111",
+        "4111 1111 1111 1111",
+        "4111-1111-1111-1111",
+        "5555 5555 5555 4444",
+        "3782 822463 10005",
+        "6011111111111117",
+    ],
+)
 def test_detects_luhn_valid_cards(card):
     text = f"my card is {card} thanks"
     findings = detect_pii(text)

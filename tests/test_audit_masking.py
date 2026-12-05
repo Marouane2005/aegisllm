@@ -50,8 +50,15 @@ def test_non_container_values(text):
 
 @pytest.mark.parametrize(
     "value,expected",
-    [("gpt-4o-mini", "gpt-4o-mini"), (None, "unknown"), ("", "unknown"), ("  ", "unknown"), (123, "unknown"),
-     (["a"], "unknown"), ("m" * 300, "m" * 100)],
+    [
+        ("gpt-4o-mini", "gpt-4o-mini"),
+        (None, "unknown"),
+        ("", "unknown"),
+        ("  ", "unknown"),
+        (123, "unknown"),
+        (["a"], "unknown"),
+        ("m" * 300, "m" * 100),
+    ],
 )
 def test_model_label(value, expected):
     assert model_label(value) == expected
@@ -76,21 +83,23 @@ async def _public(host, port):
 async def _only_row(project_id):
     async with AsyncSessionLocal() as session:
         log = (await session.execute(select(AuditLog).where(AuditLog.project_id == uuid.UUID(project_id)))).scalar_one()
-        payload = (
-            await session.execute(select(AuditPayload).where(AuditPayload.audit_log_id == log.id))
-        ).scalar_one()
+        payload = (await session.execute(select(AuditPayload).where(AuditPayload.audit_log_id == log.id))).scalar_one()
     return log, payload
 
 
 @pytest.mark.asyncio
 async def test_proxied_multiline_pii_is_not_stored(client, project_with_key):
     _, api_key, project_id = project_with_key
-    upstream = _upstream_returning({
-        "choices": [{"message": {"content": "noted:\n415-555-2671"}}],
-        "usage": {"prompt_tokens": 3, "completion_tokens": 2},
-    })
-    with patch("app.services.proxy_service._get_client", return_value=upstream), \
-         patch("app.services.ssrf_guard._resolve", _public):
+    upstream = _upstream_returning(
+        {
+            "choices": [{"message": {"content": "noted:\n415-555-2671"}}],
+            "usage": {"prompt_tokens": 3, "completion_tokens": 2},
+        }
+    )
+    with (
+        patch("app.services.proxy_service._get_client", return_value=upstream),
+        patch("app.services.ssrf_guard._resolve", _public),
+    ):
         resp = await client.post(
             "/v1/chat/completions",
             headers={"Authorization": f"Bearer {api_key}"},
@@ -108,8 +117,10 @@ async def test_proxied_multiline_pii_is_not_stored(client, project_with_key):
 async def test_overlong_model_name_still_writes_audit_row(client, project_with_key):
     _, api_key, project_id = project_with_key
     upstream = _upstream_returning({"choices": [{"message": {"content": "ok"}}], "usage": {}})
-    with patch("app.services.proxy_service._get_client", return_value=upstream), \
-         patch("app.services.ssrf_guard._resolve", _public):
+    with (
+        patch("app.services.proxy_service._get_client", return_value=upstream),
+        patch("app.services.ssrf_guard._resolve", _public),
+    ):
         resp = await client.post(
             "/v1/chat/completions",
             headers={"Authorization": f"Bearer {api_key}"},
@@ -137,8 +148,10 @@ async def test_null_text_part_is_ignored_not_500(client, project_with_key):
     _, api_key, project_id = project_with_key
     upstream = _upstream_returning({"choices": [{"message": {"content": "ok"}}], "usage": {}})
     content = [{"type": "text", "text": None}, {"type": "text", "text": "mail a@b.co"}]
-    with patch("app.services.proxy_service._get_client", return_value=upstream), \
-         patch("app.services.ssrf_guard._resolve", _public):
+    with (
+        patch("app.services.proxy_service._get_client", return_value=upstream),
+        patch("app.services.ssrf_guard._resolve", _public),
+    ):
         resp = await client.post(
             "/v1/chat/completions",
             headers={"Authorization": f"Bearer {api_key}"},

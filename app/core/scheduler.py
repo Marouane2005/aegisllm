@@ -52,7 +52,8 @@ async def cleanup_old_payloads() -> dict:
                 stats["audit_logs"] += await _delete_in_batches(session, q, batch, delete_logs=True)
             logger.info(
                 "Cleanup complete. Deleted %d payloads and %d audit_logs rows.",
-                stats["payloads"], stats["audit_logs"],
+                stats["payloads"],
+                stats["audit_logs"],
             )
         except Exception as e:
             await session.rollback()
@@ -77,6 +78,8 @@ def start_scheduler() -> AsyncIOScheduler:
     scheduler.start()
     logger.info(
         "Scheduled retention cleanup daily at %02d:%02d UTC (audit_logs window: %s days)",
-        settings.CLEANUP_HOUR_UTC, settings.CLEANUP_MINUTE_UTC, settings.AUDIT_LOG_RETENTION_DAYS,
+        settings.CLEANUP_HOUR_UTC,
+        settings.CLEANUP_MINUTE_UTC,
+        settings.AUDIT_LOG_RETENTION_DAYS,
     )
     return scheduler

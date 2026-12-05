@@ -8,11 +8,26 @@ from app.services.ssrf_guard import SSRFError, is_blocked_ip, resolve_and_valida
 PUBLIC = "104.18.6.192"
 
 
-@pytest.mark.parametrize("ip", [
-    "127.0.0.1", "10.1.2.3", "172.16.0.1", "192.168.1.1", "169.254.169.254", "100.64.0.1",
-    "0.0.0.0", "224.0.0.1", "::1", "::", "fe80::1", "fc00::1", "ff02::1", "::ffff:127.0.0.1",
-    "fd00:ec2::254",
-])
+@pytest.mark.parametrize(
+    "ip",
+    [
+        "127.0.0.1",
+        "10.1.2.3",
+        "172.16.0.1",
+        "192.168.1.1",
+        "169.254.169.254",
+        "100.64.0.1",
+        "0.0.0.0",
+        "224.0.0.1",
+        "::1",
+        "::",
+        "fe80::1",
+        "fc00::1",
+        "ff02::1",
+        "::ffff:127.0.0.1",
+        "fd00:ec2::254",
+    ],
+)
 def test_blocked_ips(ip):
     assert is_blocked_ip(ip, overrides=[])
 
@@ -27,6 +42,7 @@ def _fake_resolver(*answers):
 
     async def _resolve(host, port):
         return seq.pop(0) if len(seq) > 1 else seq[0]
+
     return _resolve
 
 
@@ -51,6 +67,7 @@ async def test_rebinding_connection_is_pinned_to_vetted_ip():
     from app.core.security import encrypt_secret
     from app.db.models import ProviderConfig
     from app.services.proxy_service import _build_pinned_request
+
     cfg = ProviderConfig(provider="openai", encrypted_api_key=encrypt_secret("sk-x"), base_url=None)
     with patch.object(ssrf_guard, "_resolve", _fake_resolver([PUBLIC], ["127.0.0.1"])):
         req = await _build_pinned_request({"messages": []}, cfg, "v1/chat/completions")
@@ -76,12 +93,15 @@ async def test_not_allowlisted_and_bad_scheme():
 
 @pytest.mark.asyncio
 async def test_private_override_cidr():
-    with patch.object(ssrf_guard, "_private_overrides", lambda: [__import__("ipaddress").ip_network("127.0.0.1/32")]), \
-         patch.object(ssrf_guard, "_resolve", _fake_resolver(["127.0.0.1"])):
+    with (
+        patch.object(ssrf_guard, "_private_overrides", lambda: [__import__("ipaddress").ip_network("127.0.0.1/32")]),
+        patch.object(ssrf_guard, "_resolve", _fake_resolver(["127.0.0.1"])),
+    ):
         t = await resolve_and_validate("http://api.openai.com/v1/x")
     assert t.pinned_ip == "127.0.0.1"
 
 
 def test_redirects_not_followed():
     from app.services.proxy_service import _get_client
+
     assert _get_client().follow_redirects is False

@@ -30,6 +30,7 @@ def event_loop():
 @pytest_asyncio.fixture(scope="function")
 async def setup_db():
     from app.core.rate_limit import limiter
+
     limiter.reset()  # rate-limit counters must not leak between tests
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)

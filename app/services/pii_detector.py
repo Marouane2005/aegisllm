@@ -196,7 +196,7 @@ def mask_text(text: str, findings: list[PIIFinding]) -> str:
         return text
     result = text
     for f in reversed(findings):
-        result = result[:f.start] + f.masked + result[f.end:]
+        result = result[: f.start] + f.masked + result[f.end :]
     return result
 
 

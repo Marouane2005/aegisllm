@@ -18,7 +18,9 @@ def quiet_upstream(monkeypatch):
         calls["n"] += 1
         resp = MagicMock()
         resp.status_code = 200
-        resp.text = json.dumps({"choices": [{"message": {"content": "ok"}}], "usage": {"prompt_tokens": 1, "completion_tokens": 1}})
+        resp.text = json.dumps(
+            {"choices": [{"message": {"content": "ok"}}], "usage": {"prompt_tokens": 1, "completion_tokens": 1}}
+        )
         resp.json.return_value = json.loads(resp.text)
         return resp
 
@@ -40,8 +42,9 @@ async def test_v1_rate_limit_per_api_key(client, project_with_key, monkeypatch, 
     assert quiet_upstream["n"] == 2
 
     # A second key in the same project has its own budget.
-    resp = await client.post(f"/api/admin/projects/{project_id}/api-keys", json={"name": "k2"},
-                             headers={"Authorization": f"Bearer {token}"})
+    resp = await client.post(
+        f"/api/admin/projects/{project_id}/api-keys", json={"name": "k2"}, headers={"Authorization": f"Bearer {token}"}
+    )
     h2 = {"Authorization": f"Bearer {resp.json()['key']}"}
     assert (await client.post("/v1/chat/completions", json=BODY, headers=h2)).status_code != 429
 
@@ -67,10 +70,17 @@ async def _audit_rows(project_id):
 
     from app.db.models import AuditLog
     from app.db.session import AsyncSessionLocal
+
     async with AsyncSessionLocal() as s:
-        rows = (await s.execute(
-            select(AuditLog).where(AuditLog.project_id == uuid.UUID(project_id)).order_by(AuditLog.timestamp)
-        )).scalars().all()
+        rows = (
+            (
+                await s.execute(
+                    select(AuditLog).where(AuditLog.project_id == uuid.UUID(project_id)).order_by(AuditLog.timestamp)
+                )
+            )
+            .scalars()
+            .all()
+        )
     return rows
 
 
@@ -93,8 +103,9 @@ async def test_rate_limited_call_writes_audit_row(client, project_with_key, monk
     assert quiet_upstream["n"] == 1
 
     admin = {"Authorization": f"Bearer {token}"}
-    listed = await client.get(f"/api/admin/projects/{project_id}/audit-logs",
-                              params={"action_taken": "rate_limited"}, headers=admin)
+    listed = await client.get(
+        f"/api/admin/projects/{project_id}/audit-logs", params={"action_taken": "rate_limited"}, headers=admin
+    )
     assert listed.json()["total_count"] == 1
     assert listed.json()["items"][0]["status_code"] == 429
 
@@ -111,6 +122,7 @@ async def test_rate_limited_audit_does_not_store_body(client, project_with_key, 
 
     from app.db.models import AuditPayload
     from app.db.session import AsyncSessionLocal
+
     monkeypatch.setattr(get_settings(), "RATE_LIMIT_PER_MINUTE", 1)
     _, key, project_id = project_with_key
     h = {"Authorization": f"Bearer {key}"}

@@ -14,18 +14,18 @@ class SSRFError(Exception):
 
 
 _EXTRA_BLOCKED = [
-    ipaddress.ip_network("100.64.0.0/10"),      # CGNAT
-    ipaddress.ip_network("169.254.0.0/16"),     # link-local incl. 169.254.169.254 metadata
+    ipaddress.ip_network("100.64.0.0/10"),  # CGNAT
+    ipaddress.ip_network("169.254.0.0/16"),  # link-local incl. 169.254.169.254 metadata
     ipaddress.ip_network("fd00:ec2::254/128"),  # AWS IPv6 metadata
 ]
 
 
 @dataclass
 class ValidatedUpstream:
-    url: str            # original URL
-    host: str           # original hostname (for Host header / SNI)
-    pinned_ip: str      # the vetted IP we will connect to
-    pinned_url: str     # URL with hostname replaced by pinned_ip
+    url: str  # original URL
+    host: str  # original hostname (for Host header / SNI)
+    pinned_ip: str  # the vetted IP we will connect to
+    pinned_url: str  # URL with hostname replaced by pinned_ip
 
 
 def _private_overrides() -> list[ipaddress._BaseNetwork]:
@@ -49,8 +49,15 @@ def _embedded_ipv4(ip: ipaddress.IPv6Address) -> ipaddress.IPv4Address | None:
 
 
 def _nonpublic(ip: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
-    if (ip.is_loopback or ip.is_private or ip.is_link_local or ip.is_multicast
-            or ip.is_unspecified or ip.is_reserved or not ip.is_global):
+    if (
+        ip.is_loopback
+        or ip.is_private
+        or ip.is_link_local
+        or ip.is_multicast
+        or ip.is_unspecified
+        or ip.is_reserved
+        or not ip.is_global
+    ):
         return True
     return any(ip.version == net.version and ip in net for net in _EXTRA_BLOCKED)
 

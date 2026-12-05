@@ -84,7 +84,10 @@ async def _build_pinned_request(body: dict, provider_config: ProviderConfig, pat
     headers = _build_upstream_headers(provider_config)
     headers["Host"] = _host_header(target.url)
     return _get_client().build_request(
-        "POST", target.pinned_url, json=body, headers=headers,
+        "POST",
+        target.pinned_url,
+        json=body,
+        headers=headers,
         extensions={"sni_hostname": target.host},
     )
 

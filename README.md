@@ -126,7 +126,7 @@ The longer write-up, including what is explicitly out of scope, is [docs/threat-
 
 These are current behavior, not a roadmap.
 
-- Injection detection is a phrase and normalization heuristic. On the checked-in corpus (40 attacks, 45 benign controls) it scores precision 1.00 and recall 1.00. Text that merely quotes an attack phrase is blocked too. Novel jailbreaks that do not resemble the patterns are not blocked.
+- Injection detection is a phrase and normalization heuristic. On the checked-in corpus (42 attacks, 45 benign controls) it scores precision 1.00 and recall 1.00. Text that merely quotes an attack phrase is blocked too. Novel jailbreaks that do not resemble the patterns are not blocked.
 - PII detection is regex plus checksums (Luhn for cards, mod-97 for IBANs, the Spanish DNI letter). It misses formats it does not know. A dotted quad is treated as an IP even when a human would call it a version number.
 - The response returned to your application is the upstream response. Masking applies to what is sent upstream and to what is stored. A model that echoes a secret back will echo it to the caller.
 - `/v1/chat/completions` does not speak Anthropic. The call fails with 501 before any upstream request.

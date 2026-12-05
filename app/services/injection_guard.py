@@ -57,7 +57,9 @@ _MEDIUM = [
 ]
 
 _INVISIBLE = re.compile(r"[\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb]")
-_BASE64 = re.compile(r"\b[A-Za-z0-9+/]{40,}={0,2}\b")
+# Explicit lookarounds rather than \b: a word boundary cannot follow "=", so a
+# padded payload would lose its padding and then fail to decode.
+_BASE64 = re.compile(r"(?<![A-Za-z0-9+/])[A-Za-z0-9+/]{40,}={0,2}(?![A-Za-z0-9+/=])")
 _HEX_ESCAPES = re.compile(r"(?:\\x[0-9a-fA-F]{2}){6,}")
 
 # Cyrillic, Greek, and fullwidth letters that are commonly swapped for Latin.
@@ -129,7 +131,9 @@ def _decoded_views(text: str) -> List[Tuple[str, str]]:
     stripped = _INVISIBLE.sub("", text)
     for match in _BASE64.finditer(stripped):
         try:
-            decoded = base64.b64decode(match.group(), validate=False).decode("utf-8", errors="ignore")
+            candidate = match.group().rstrip("=")
+            candidate += "=" * (-len(candidate) % 4)
+            decoded = base64.b64decode(candidate, validate=False).decode("utf-8", errors="ignore")
         except Exception:
             continue
         if decoded and any(ch.isalpha() for ch in decoded):
